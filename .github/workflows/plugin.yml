@@ -6,7 +6,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: xcodebuild -version && (which xcodegen || brew install xcodegen) && mkdir -p build && xcodegen
       - name: Build for a real iPad, unsigned
         run: |

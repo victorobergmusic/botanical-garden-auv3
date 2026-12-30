@@ -31,7 +31,8 @@ template <int N> static inline int pick(const int (&a)[N], double r) { return a[
 
 /* ---------- chance ---------- */
 // The web version multiplies in floating point, so large seeds are rounded. The same has to happen here.
-void Rng::seed(double n) { double v = std::fmod(n * 2654435761.0 + 1013904223.0, 4294967296.0); if (v < 0) v += 4294967296.0; s = (uint32_t)v; }
+// In two steps through memory: iPads can multiply and add in one go, which rounds once instead of twice and gives another garden.
+void Rng::seed(double n) { volatile double m = n * 2654435761.0; double v = std::fmod(m + 1013904223.0, 4294967296.0); if (v < 0) v += 4294967296.0; s = (uint32_t)v; }
 double Rng::operator()() {
   s += 0x6D2B79F5u; uint32_t t = s; t = (t ^ (t >> 15)) * (t | 1u); t ^= t + (t ^ (t >> 7)) * (t | 61u);
   return (t ^ (t >> 14)) / 4294967296.0;
