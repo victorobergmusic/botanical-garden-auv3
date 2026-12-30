@@ -1,0 +1,6 @@
+play
+host
+checked
+*.o
+build/
+.DS_Store

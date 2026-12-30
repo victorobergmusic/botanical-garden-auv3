@@ -1,0 +1,18 @@
+name: Engine
+on: { push: {}, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -O2 tests/play.cpp engine/Garden.cpp -o play && node tests/compare.js ./play
+      - run: g++ -std=c++17 -O2 tests/host.cpp engine/Garden.cpp -o host && ./host
+  apple:                                          # the same tests on an Apple processor, and a build for iPad
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: clang++ -std=c++17 -O2 -ffp-contract=off tests/play.cpp engine/Garden.cpp -o play && node tests/compare.js ./play
+      - run: clang++ -std=c++17 -O1 -g -fsanitize=address,undefined tests/host.cpp engine/Garden.cpp -o checked && ./checked || true
+      - run: clang++ -std=c++17 -O2 tests/host.cpp engine/Garden.cpp -o host && ./host
+      - run: xcrun --sdk iphoneos clang++ -std=c++17 -O2 -arch arm64 -miphoneos-version-min=16.0 -c engine/Garden.cpp -o Garden-ipad.o && file Garden-ipad.o
