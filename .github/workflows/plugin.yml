@@ -1,0 +1,24 @@
+name: Plugin
+on: { push: {}, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  ipad:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && (which xcodegen || brew install xcodegen) && mkdir -p build && xcodegen
+      - name: Build for a real iPad, unsigned
+        run: xcodebuild -project BotanicalGarden.xcodeproj -scheme BotanicalGarden -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build | tee build/device.log | grep -E "error|warning: .*(plugin|engine|app)/|BUILD" ; exit ${PIPESTATUS[0]}
+      - name: Load the plugin in a simulated iPad and play through it
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'iPad' in d['name']][-1])"); echo "ID=$ID" >> $GITHUB_ENV
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b > /dev/null
+          xcodebuild -project BotanicalGarden.xcodeproj -scheme BotanicalGarden -destination "id=$ID" -derivedDataPath build/sim -resultBundlePath build/tests.xcresult test | tee build/sim.log | grep -E "error|GARDEN|Test Case|TEST|failed"; exit ${PIPESTATUS[0]}
+      - name: Pictures
+        if: always()
+        run: |
+          APP=$(find build/sim/Build/Products -maxdepth 2 -name BotanicalGarden.app | head -1); xcrun simctl install $ID "$APP"; for a in -controls -welcome; do xcrun simctl launch --terminate-running-process $ID com.victorobergmusic.botanicalgarden $a; sleep 8; xcrun simctl io $ID screenshot build/shot$a.png; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: result, path: "build/*.log\nbuild/*.png" }

@@ -1,0 +1,40 @@
+name: BotanicalGarden
+options: { bundleIdPrefix: com.victorobergmusic, deploymentTarget: { iOS: "16.0" }, createIntermediateGroups: true }
+settings:
+  base: { SWIFT_VERSION: "5.0", CLANG_CXX_LANGUAGE_STANDARD: c++17, MARKETING_VERSION: "0.1", CURRENT_PROJECT_VERSION: "1", TARGETED_DEVICE_FAMILY: "2", SWIFT_OBJC_BRIDGING_HEADER: plugin/Bridging.h, GCC_OPTIMIZATION_LEVEL: "2", CLANG_ENABLE_OBJC_ARC: YES }
+targets:
+  BotanicalGarden:
+    type: application
+    platform: iOS
+    sources: [app, engine, { path: plugin, excludes: [GardenViewController.swift] }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.victorobergmusic.botanicalgarden, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
+    info:
+      path: build/App-Info.plist
+      properties: { CFBundleDisplayName: Botanical Garden, CFBundleShortVersionString: $(MARKETING_VERSION), CFBundleVersion: $(CURRENT_PROJECT_VERSION), UILaunchScreen: {}, ITSAppUsesNonExemptEncryption: false, UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight] }
+    dependencies: [{ target: GardenEffect }]
+  GardenEffect:
+    type: app-extension
+    platform: iOS
+    sources: [plugin, engine]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.victorobergmusic.botanicalgarden.effect } }
+    info:
+      path: build/Effect-Info.plist
+      properties:
+        CFBundleDisplayName: Botanical Garden
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.AudioUnit-UI
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).GardenViewController
+          NSExtensionAttributes:
+            AudioComponents: [{ name: "Victor Öberg: Botanical Garden", description: Botanical Garden, type: aumf, subtype: gdfx, manufacturer: VOgd, version: 1, sandboxSafe: true, factoryFunction: $(PRODUCT_MODULE_NAME).GardenViewController, tags: [Effects, Delay, Granular] }]
+  PluginTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [tests/ios]
+    settings: { base: { SWIFT_OBJC_BRIDGING_HEADER: "", GENERATE_INFOPLIST_FILE: YES } }
+    dependencies: [{ target: BotanicalGarden }]
+schemes:
+  BotanicalGarden:
+    build: { targets: { BotanicalGarden: all, PluginTests: [test] } }
+    test: { targets: [PluginTests] }

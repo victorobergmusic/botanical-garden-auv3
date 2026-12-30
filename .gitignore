@@ -4,3 +4,4 @@ checked
 *.o
 build/
 .DS_Store
+*.xcodeproj
