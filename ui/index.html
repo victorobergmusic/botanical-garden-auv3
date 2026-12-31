@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Botanical Garden</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="garden" aria-label="The garden: sound streams from left to right and the plants drink from it"></canvas>
+<header id="top"><div class="row r1">
+  <nav id="tabs" aria-label="Pages"></nav>
+  <span class="sp"></span>
+  <p id="meta"></p>
+  <button id="seed" class="b">New seed</button>
+  <button id="auto" class="b" aria-pressed="true">Self-seeding</button>
+  <div class="sl mini" id="s-trans"></div>
+  <button id="night" class="b" aria-pressed="false">Night</button>
+  <button id="help" class="b" aria-label="Help">?</button>
+</div></header>
+<main id="main">
+  <section id="p-garden"><aside id="insp" class="panel" hidden></aside></section>
+  <section id="p-source" class="panel full" hidden></section>
+  <section id="p-plants" class="panel full" hidden></section>
+  <section id="p-climate" class="panel full" hidden></section>
+</main>
+<footer id="macros"></footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="info"></dialog>
+<script src="garden.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

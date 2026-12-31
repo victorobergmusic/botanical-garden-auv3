@@ -1,7 +1,7 @@
 import SwiftUI
 import AudioToolbox
 
-enum Paper { static let day = Color(red: 0.855, green: 0.898, blue: 0.788), ink = Color(red: 0.063, green: 0.212, blue: 0.173) }
+enum Paper { static let day = Color(red: 0.855, green: 0.898, blue: 0.788), ink = Color(red: 0.063, green: 0.212, blue: 0.173), night = Color(red: 0.039, green: 0.137, blue: 0.110) }
 
 /// One value of the Audio Unit, kept in step with the host's automation.
 final class Dial: ObservableObject, Identifiable {

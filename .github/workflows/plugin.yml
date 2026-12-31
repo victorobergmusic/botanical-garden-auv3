@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - run: xcodebuild -version && (which xcodegen || brew install xcodegen) && mkdir -p build && xcodegen
+      - run: xcodebuild -version && (which xcodegen || brew install xcodegen) && mkdir -p build && node tools/inline.js && xcodegen
       - name: Build for a real iPad, unsigned
         run: |
           xcodebuild -project BotanicalGarden.xcodeproj -scheme BotanicalGarden -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build | tee build/device.log | grep -E "error|BUILD"; exit ${PIPESTATUS[0]}
@@ -20,7 +20,7 @@ jobs:
       - name: Pictures
         if: always()
         run: |
-          APP=$(find build/sim/Build/Products -maxdepth 2 -name BotanicalGarden.app | head -1); xcrun simctl install $ID "$APP"; for a in -controls -welcome; do xcrun simctl launch --terminate-running-process $ID com.victorobergmusic.botanicalgarden $a; sleep 8; xcrun simctl io $ID screenshot build/shot$a.png; sips -s format jpeg -s formatOptions 55 -Z 1000 build/shot$a.png --out build/small$a.jpg > /dev/null; echo "PICTURE$a $(base64 < build/small$a.jpg | tr -d "\n")"; done
-      - uses: actions/upload-artifact@v4
+          APP=$(find build/sim/Build/Products -maxdepth 2 -name BotanicalGarden.app | head -1); xcrun simctl install $ID "$APP"; for a in -garden -welcome; do xcrun simctl launch --terminate-running-process $ID com.victorobergmusic.botanicalgarden $a; sleep $([ $a = -garden ] && echo 45 || echo 6); xcrun simctl io $ID screenshot build/shot$a.png; sips -s format jpeg -s formatOptions 55 -Z 1400 build/shot$a.png --out build/small$a.jpg > /dev/null; echo "PICTURE$a $(base64 < build/small$a.jpg | tr -d "\n")"; done
+      - uses: actions/upload-artifact@v5
         if: always()
         with: { name: "result-${{ matrix.mac }}", path: "build/*.log\nbuild/*.png" }

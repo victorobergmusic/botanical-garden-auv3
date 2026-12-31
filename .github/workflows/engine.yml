@@ -8,6 +8,12 @@ jobs:
       - uses: actions/checkout@v5
       - run: g++ -std=c++17 -O2 tests/play.cpp engine/Garden.cpp -o play && node tests/compare.js ./play
       - run: g++ -std=c++17 -O2 tests/host.cpp engine/Garden.cpp -o host && ./host
+  interface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: node tools/inline.js && python3 tests/ui/run.py /tmp
   apple:                                          # the same tests on an Apple processor, and a build for iPad
     runs-on: macos-26
     steps:

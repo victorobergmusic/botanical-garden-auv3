@@ -5,3 +5,5 @@ checked
 build/
 .DS_Store
 *.xcodeproj
+plugin/garden.html
+__pycache__/

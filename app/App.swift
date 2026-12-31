@@ -3,7 +3,17 @@ import AudioToolbox
 
 /// The app carries the plugin. It has nothing to play itself.
 @main struct BotanicalGardenApp: App {
-    var body: some Scene { WindowGroup { if ProcessInfo.processInfo.arguments.contains("-controls"), let u = Self.sample { Controls(unit: u) } else { Welcome() } } }
+    #if DEBUG
+    private static let demo = CommandLine.arguments.contains("-garden") ? try? Demo() : nil
+    #endif
+    var body: some Scene { WindowGroup {
+        #if DEBUG
+        if let d = Self.demo { DemoView(demo: d).ignoresSafeArea() } else { usual }
+        #else
+        usual
+        #endif
+    } }
+    @ViewBuilder private var usual: some View { if ProcessInfo.processInfo.arguments.contains("-controls"), let u = Self.sample { Controls(unit: u) } else { Welcome() } }
     private static let sample = try? GardenUnit(componentDescription: AudioComponentDescription(componentType: kAudioUnitType_MusicEffect, componentSubType: 0, componentManufacturer: 0, componentFlags: 0, componentFlagsMask: 0), options: [])
 }
 struct Welcome: View {

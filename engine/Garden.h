@@ -72,6 +72,7 @@ public:
   Plant* find(int id);
   void capture(Plant& e);
   void pattern(Plant& e);
+  double degToMidi(double deg) const;
   void changed(Plant& e) { e.held = true; ev.dirty = true; }
   int semitones(const Plant& e) const;
   void follow(double quarterNotes);                          // lock the steps to the host's position
@@ -93,7 +94,6 @@ private:
   struct Room { std::vector<float> b; int i = 0; double lp = 0; };
 
   double stepLen() const { return 60 / p[Tempo] / 4 * sr; }
-  double degToMidi(double deg) const;
   double snipLen(const Plant& e) const;
   double breath(const Plant& e) const;
   float* buffer(const Plant& e) { return &cuttings[(size_t)(e.slot * 2 + e.side) * snip]; }

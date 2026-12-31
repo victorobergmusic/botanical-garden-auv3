@@ -7,21 +7,25 @@
 #include <memory>
 #include <os/lock.h>
 
-enum : int { SeedParam = garden::ParamCount, AutoParam, AlongParam, KernelParamCount };
+enum : int { SeedParam = garden::ParamCount, AutoParam, AlongParam, TreeParamCount, MixedParam = TreeParamCount, KernelParamCount };   // MixedParam: a bit for every instrument that plays in Mixed
 
-struct PlantState { int id, type, len16; double u, v, size, level, prob, renew, pan, grow; bool held, mute, wait; uint8_t pat[16]; int semi; };
-struct Command { enum Kind { Add, Restore, Remove, Clear, Capture, Shuffle, Set, Touch, Note } kind; PlantState p{}; int a = 0; double x = 0, y = 0; bool on = false; };
+struct PlantState { int id, type, len16; double u, v, size, level, prob, renew, pan, grow; bool held, mute, wait; uint8_t pat[16]; int semi, head; float wave[24]; };
+enum Field : unsigned { HasU = 1, HasV = 2, HasType = 4, HasSize = 8, HasLevel = 16, HasProb = 32, HasRenew = 64, HasPan = 128, HasMute = 256, HasLen = 512, HasPat = 1024 };
+struct Command { enum Kind { Add, Restore, Remove, Clear, Capture, Shuffle, Free, Set, Touch, Note, Degree } kind; PlantState p{}; unsigned has = 0; int a = 0; double x = 0, y = 0; bool on = false; };
+// What has sounded since the screen last asked. If nobody asks, it fills up and stays that way.
+struct Picture { float env[1024], hit[256], level = 0; int note[512], hitId[256], nEnv = 0, nNote = 0, nHit = 0; bool fresh = true; double clk = 1, tempo = 0, rate = 48000; };
 
 struct Kernel {
   std::unique_ptr<garden::Engine> engine; std::atomic<float> value[KernelParamCount]; float seedNow = -1;
   Command ring[256]; std::atomic<unsigned> head{ 0 }, tail{ 0 };
-  os_unfair_lock lock = OS_UNFAIR_LOCK_INIT; PlantState plants[garden::MAX_PLANTS]{}; int nPlants = 0; float level = 0;   // behind the lock
+  os_unfair_lock lock = OS_UNFAIR_LOCK_INIT; PlantState plants[garden::MAX_PLANTS]{}; int nPlants = 0; Picture picture;   // behind the lock
+  std::atomic<unsigned> blocks{ 0 }; float mixedNow = -1;
   std::atomic<bool> bypass{ false };
 
-  Kernel() { for (int i = 0; i < garden::ParamCount; i++) value[i] = (float)garden::PARAMS[i].def; value[garden::VoiceKind] = 4; value[SeedParam] = 338; value[AutoParam] = 1; value[AlongParam] = 0; }
+  Kernel() { for (int i = 0; i < garden::ParamCount; i++) value[i] = (float)garden::PARAMS[i].def; value[garden::VoiceKind] = 4; value[SeedParam] = 338; value[AutoParam] = 1; value[AlongParam] = 0; value[MixedParam] = 15; }
   void prepare(double rate) {
     auto e = std::make_unique<garden::Engine>(rate, (int)value[SeedParam].load()); e->mode = 2; seedNow = value[SeedParam]; for (int i = 0; i < garden::ParamCount; i++) e->p[i] = value[i];
-    e->setPlaying(true); for (int i = 0; i < nPlants; i++) plant(*e, plants[i]); engine = std::move(e);
+    e->setPlaying(true); mixedNow = -1; for (int i = 0; i < nPlants; i++) plant(*e, plants[i]); engine = std::move(e);
   }
   bool send(const Command& c) { const unsigned h = head.load(std::memory_order_relaxed); if (h - tail.load(std::memory_order_acquire) >= 256) return false; ring[h & 255] = c; head.store(h + 1, std::memory_order_release); return true; }
 
@@ -37,21 +41,30 @@ struct Kernel {
       case Command::Clear: e.clearPlants(); break;
       case Command::Capture: if (q) { e.changed(*q); e.capture(*q); } break;
       case Command::Shuffle: if (q) { e.changed(*q); e.pattern(*q); } break;
-      case Command::Set: if (q) { q->u = c.p.u; q->v = c.p.v; q->size = c.p.size; q->level = c.p.level; q->prob = c.p.prob; q->renew = c.p.renew; q->pan = c.p.pan; q->mute = c.p.mute; e.changed(*q); } break;
+      case Command::Free: if (q) { q->held = false; e.ev.dirty = true; } break;
+      case Command::Set: if (q) {
+        const unsigned h = c.has; if (h & HasU) q->u = c.p.u; if (h & HasV) q->v = c.p.v; if (h & HasType) q->type = c.p.type; if (h & HasSize) q->size = c.p.size; if (h & HasLevel) q->level = c.p.level; if (h & HasProb) q->prob = c.p.prob;
+        if (h & HasRenew) q->renew = c.p.renew; if (h & HasPan) q->pan = c.p.pan; if (h & HasMute) q->mute = c.p.mute; if (h & HasLen) q->len16 = c.p.len16; if (h & HasPat) std::memcpy(q->pat, c.p.pat, 16); e.changed(*q);
+      } break;
       case Command::Touch: e.touch(c.a, c.on, c.x, c.y); break;
       case Command::Note: e.note(c.x, c.y); break;
+      case Command::Degree: e.note(e.degToMidi(c.x), c.y); break;
     }
   }
   // tempo 0: the host has none. beat < 0: the host stands still, and the garden keeps its own time.
   void process(const float* il, const float* ir, float* ol, float* orr, int n, double tempo, double beat) {
     garden::Engine& e = *engine; for (int i = 0; i < garden::ParamCount; i++) e.p[i] = value[i].load(std::memory_order_relaxed); if (tempo > 0) e.p[garden::Tempo] = tempo < 20 ? 20 : tempo > 400 ? 400 : tempo;
-    e.autoSeed = value[AutoParam] > 0.5f; e.along = value[AlongParam] > 0.5f; const float s = value[SeedParam]; if (s != seedNow) { seedNow = s; e.reseed((int)s ? (int)s : 427); }
+    e.autoSeed = value[AutoParam] > 0.5f; e.along = value[AlongParam] > 0.5f; const float m = value[MixedParam]; if (m != mixedNow) { mixedNow = m; int k[13], c = 0; for (int i = 0; i < 13; i++) if ((int)m >> i & 1) k[c++] = i; e.players(k, c); }
+    const float s = value[SeedParam]; if (s != seedNow) { seedNow = s; e.reseed((int)s ? (int)s : 427); }
     for (unsigned t = tail.load(std::memory_order_relaxed); t != head.load(std::memory_order_acquire); t++) { apply(ring[t & 255]); tail.store(t + 1, std::memory_order_release); }
     if (beat >= 0) e.follow(beat); e.process(il, ir, ol, orr, n);
     if (os_unfair_lock_trylock(&lock)) {
-      level = level > e.ev.level ? level : e.ev.level; nPlants = e.nPlants;
-      for (int i = 0; i < e.nPlants; i++) { const garden::Plant& q = e.plants[i]; PlantState& o = plants[i]; o = { q.id, q.type, q.len16, q.u, q.v, q.size, q.level, q.prob, q.renew, q.pan, q.grow, q.held, q.mute, q.wait || !q.len, {}, e.semitones(q) }; std::memcpy(o.pat, q.pat, 16); }
+      Picture& o = picture; const garden::Events& v = e.ev; if (v.level > o.level) o.level = v.level; o.fresh |= v.dirty; o.clk = e.clock(); o.tempo = tempo; o.rate = e.sampleRate(); nPlants = e.nPlants;
+      for (int i = 0; i < v.nEnv && o.nEnv < 512; i++, o.nEnv++) { o.env[o.nEnv * 2] = v.env[i].level; o.env[o.nEnv * 2 + 1] = v.env[i].bright; }
+      for (int i = 0; i < v.nNotes && o.nNote < 256; i++, o.nNote++) { o.note[o.nNote * 2] = v.notes[i].midi; o.note[o.nNote * 2 + 1] = v.notes[i].kind; } for (int i = 0; i < v.nHits && o.nHit < 256; i++, o.nHit++) { o.hitId[o.nHit] = v.hits[i].id; o.hit[o.nHit] = v.hits[i].strength; }
+      for (int i = 0; i < e.nPlants; i++) { const garden::Plant& q = e.plants[i]; PlantState& o = plants[i]; o = { q.id, q.type, q.len16, q.u, q.v, q.size, q.level, q.prob, q.renew, q.pan, q.grow, q.held, q.mute, q.wait || !q.len, {}, e.semitones(q), q.len16 > 0 ? (q.at + q.len16 - 1) % q.len16 : 0, {} }; std::memcpy(o.pat, q.pat, 16); std::memcpy(o.wave, q.wave, sizeof o.wave); }
       os_unfair_lock_unlock(&lock); e.drain();
     }
+    blocks.fetch_add(1, std::memory_order_relaxed);
   }
 };
