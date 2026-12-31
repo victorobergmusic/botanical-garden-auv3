@@ -41,7 +41,8 @@ final class PluginTests: XCTestCase {
     }
     func testDryIsUntouched() throws {
         let u = try load(); try value(u, "mix").value = 0; let r = try play(u, seconds: 6); var worst: Float = 0
-        let lag = (0..<2048).min { a, b in let f = { (l: Int) in (0..<4000).reduce(Float(0)) { $0 + abs(r.heard[96000 + $1] - r.sent[96000 + $1 - l]) } }; return f(a) < f(b) }!
+        var lag = 0; var least = Float.infinity                       // the delay at which the two agree best
+        for l in 0..<2048 { var sum: Float = 0; for i in 96000..<98000 { let d: Float = r.heard[i] - r.sent[i - l]; sum += abs(d) }; if sum < least { least = sum; lag = l } }
         for i in 48000..<(5 * 48000) { worst = max(worst, abs(r.heard[i] - r.sent[i - lag])) }; print("GARDEN dry: delay \(lag) samples, largest difference \(worst)"); XCTAssertLessThan(worst, 1e-4)
     }
     func testSettingsAreSaved() throws {
