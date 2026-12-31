@@ -3,7 +3,8 @@ on: { push: {}, workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
   ipad:
-    runs-on: macos-26
+    strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-26-intel, macos-15] } }     # whichever GitHub has free
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -22,4 +23,4 @@ jobs:
           APP=$(find build/sim/Build/Products -maxdepth 2 -name BotanicalGarden.app | head -1); xcrun simctl install $ID "$APP"; for a in -controls -welcome; do xcrun simctl launch --terminate-running-process $ID com.victorobergmusic.botanicalgarden $a; sleep 8; xcrun simctl io $ID screenshot build/shot$a.png; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: result, path: "build/*.log\nbuild/*.png" }
+        with: { name: "result-${{ matrix.mac }}", path: "build/*.log\nbuild/*.png" }
