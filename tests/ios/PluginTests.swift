@@ -17,9 +17,14 @@ final class PluginTests: XCTestCase {
     /// Plucked tones for some seconds, through the plugin.
     func play(_ u: AVAudioUnit, seconds: Int, silentAfter: Int = 999) throws -> (sent: [Float], heard: [Float]) {
         let engine = AVAudioEngine(); try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512); var n = 0; var sent: [Float] = [], heard: [Float] = []
+        let tones: [Double] = [220, 330, 262]
         let source = AVAudioSourceNode(format: format) { _, _, frames, list in
             let b = UnsafeMutableAudioBufferListPointer(list)
-            for i in 0..<Int(frames) { let t = Double(n) / 48000, k = t.truncatingRemainder(dividingBy: 0.5), x = Int(t) < silentAfter ? Float(0.3 * exp(-k * 5) * sin(2 * Double.pi * [220, 330, 262][Int(t * 2) % 3] * t)) : 0; for c in b { c.mData!.assumingMemoryBound(to: Float.self)[i] = x }; sent.append(x); n += 1 }
+            for i in 0..<Int(frames) {
+                let t: Double = Double(n) / 48000, k: Double = t.truncatingRemainder(dividingBy: 0.5), hz: Double = tones[Int(t * 2) % 3], fade: Double = 0.3 * exp(-k * 5), wave: Double = sin(2 * Double.pi * hz * t)
+                let x: Float = Int(t) < silentAfter ? Float(fade * wave) : 0
+                for c in b { c.mData!.assumingMemoryBound(to: Float.self)[i] = x }; sent.append(x); n += 1
+            }
             return noErr
         }
         engine.attach(source); engine.attach(u); engine.connect(source, to: u, format: format); engine.connect(u, to: engine.mainMixerNode, format: format); try engine.start()
