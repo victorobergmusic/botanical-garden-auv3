@@ -9,7 +9,7 @@ jobs:
       - run: g++ -std=c++17 -O2 tests/play.cpp engine/Garden.cpp -o play && node tests/compare.js ./play
       - run: g++ -std=c++17 -O2 tests/host.cpp engine/Garden.cpp -o host && ./host
   apple:                                          # the same tests on an Apple processor, and a build for iPad
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
       - run: clang++ -std=c++17 -O2 tests/play.cpp engine/Garden.cpp -o play && node tests/compare.js ./play
