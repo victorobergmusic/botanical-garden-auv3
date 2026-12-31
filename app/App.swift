@@ -5,11 +5,10 @@ import AudioToolbox
 @main struct BotanicalGardenApp: App {
     #if DEBUG
     private static let demo = CommandLine.arguments.contains("-garden") ? try? Demo() : nil
-    private static let hosted = CommandLine.arguments.contains("-host") ? try? Demo(installed: true) : nil
     #endif
     var body: some Scene { WindowGroup {
         #if DEBUG
-        if let d = Self.demo { DemoView(demo: d).ignoresSafeArea() } else if let d = Self.hosted { HostedView(demo: d).ignoresSafeArea() } else { usual }
+        if let d = Self.demo { DemoView(demo: d).ignoresSafeArea() } else if CommandLine.arguments.contains("-host") { HostedView().ignoresSafeArea() } else { usual }
         #else
         usual
         #endif

@@ -32,10 +32,15 @@ final class Demo {
 struct DemoView: UIViewRepresentable { let demo: Demo; func makeUIView(context: Context) -> GardenView { GardenView(unit: demo.unit) }; func updateUIView(_ v: GardenView, context: Context) {} }
 /// The installed plugin with the view it gives to a host.
 struct HostedView: UIViewControllerRepresentable {
-    let demo: Demo
+    private static var demo: Demo?
     func makeUIViewController(context: Context) -> UIViewController {
         let c = UIViewController(); c.view.backgroundColor = .systemPink                              // pink: no view arrived
-        demo.audioUnit.requestViewController { v in DispatchQueue.main.async { guard let v else { return }; c.addChild(v); v.view.frame = c.view.bounds; v.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; c.view.addSubview(v.view); v.didMove(toParent: c) } }
+        // From a timer: the screen must be up before anything waits for the other process
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { _ in
+            do { Self.demo = try Demo(installed: true) } catch { print("HOST no plugin: \(error)"); return }
+            Timer.scheduledTimer(withTimeInterval: 25, repeats: false) { _ in print("HOST loudest \(Self.demo?.loudest ?? 0)"); fflush(stdout) }
+            Self.demo?.audioUnit.requestViewController { v in DispatchQueue.main.async { print("HOST view: \(v.map { String(describing: type(of: $0)) } ?? "none")"); fflush(stdout); guard let v else { return }; c.addChild(v); v.view.frame = c.view.bounds; v.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; c.view.addSubview(v.view); v.didMove(toParent: c) } }
+        }
         return c
     }
     func updateUIViewController(_ c: UIViewController, context: Context) {}
