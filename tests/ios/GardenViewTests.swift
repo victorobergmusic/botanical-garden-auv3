@@ -18,6 +18,7 @@ final class GardenViewTests: XCTestCase {
 
     func testTheyTalk() throws {
         value("auto").value = 0; until("sound reaches the stream", 20) { (self.js("garden.view.head") as? Int ?? 0) > 60 && (self.js("garden.view.leaves.length") as? Int ?? 0) > 0 }
+        _ = js("garden.send({ k: 'clear' }); 1"); until("what grew by itself is gone", 5) { self.demo.unit.plants().isEmpty && (self.js("garden.live.plants.length") as? Int) == 0 }
         _ = js("(() => { const m = document.querySelector('#main').getBoundingClientRect(), c = document.querySelector('#garden'), t = (x, y, i) => { for (const k of ['pointerdown', 'pointerup']) { const e = new PointerEvent(k, { pointerId: i, clientX: x, clientY: y, bubbles: true }); c.setPointerCapture = () => {}; c.dispatchEvent(e); } }; t(m.width * 0.2, m.top + m.height * 0.12, 1); t(m.width * 0.7, m.top + m.height * 0.9, 2); return 1; })()")
         until("two taps plant two plants", 5) { self.demo.unit.plants().count == 2 }; let semis = demo.unit.plants().map { $0["semi"] as! Int }; XCTAssertGreaterThan(semis[0], 0); XCTAssertLessThan(semis[1], 0)
         until("the plants show on the screen", 5) { (self.js("garden.live.plants.length") as? Int) == 2 }
