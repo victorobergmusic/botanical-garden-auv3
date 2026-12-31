@@ -1,5 +1,6 @@
 #if DEBUG
 import AVFoundation
+import CoreAudioKit
 import SwiftUI
 
 /// The plugin inside the app, with a stand-in for a piano playing into it. For tests and pictures: nothing is heard.
