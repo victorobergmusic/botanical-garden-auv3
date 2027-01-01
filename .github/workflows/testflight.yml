@@ -1,0 +1,28 @@
+name: TestFlight
+on: { push: { branches: [testflight] }, workflow_dispatch: {} }      # only when asked: main never uploads anything
+permissions: { contents: read }
+concurrency: { group: testflight }
+jobs:
+  upload:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env: { HAS_KEY: "${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY != '' }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: xcodebuild -version && (which xcodegen || brew install xcodegen) && mkdir -p build && node tools/inline.js && xcodegen
+      - name: Build, unsigned
+        run: |
+          xcodebuild -project BotanicalGarden.xcodeproj -scheme BotanicalGarden -configuration Release -destination 'generic/platform=iOS' -archivePath build/garden.xcarchive CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO archive | tee build/archive.log | grep -E "error|ARCHIVE"; [ ${PIPESTATUS[0]} = 0 ] || exit 1
+          A=build/garden.xcarchive/Products/Applications/BotanicalGarden.app; for x in "$A" "$A"/PlugIns/*.appex; do echo "BUILT $(basename "$x") $(plutil -extract CFBundleIdentifier raw "$x/Info.plist") $(plutil -extract CFBundleShortVersionString raw "$x/Info.plist") ($(plutil -extract CFBundleVersion raw "$x/Info.plist")) sdk $(plutil -extract DTSDKName raw "$x/Info.plist") privacy $(ls "$x" | grep -c xcprivacy) arch $(lipo -archs "$x/$(plutil -extract CFBundleExecutable raw "$x/Info.plist")")"; done; plutil -extract ApplicationProperties xml1 -o - build/garden.xcarchive/Info.plist | grep -A1 -i "identifier" | head -4
+      - name: Ask Apple
+        id: apple
+        if: env.HAS_KEY == 'true'
+        env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}", ASC_KEY: "${{ secrets.ASC_KEY }}" }
+        run: python3 -m venv build/py && build/py/bin/pip -q install cryptography && build/py/bin/python tools/appstore.py
+      - name: Sign and send to TestFlight
+        if: steps.apple.outputs.app == 'yes'
+        env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}" }
+        run: |
+          xcodebuild -exportArchive -archivePath build/garden.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export -allowProvisioningUpdates -authenticationKeyPath "$PWD/build/key.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | grep -E "error|warning|EXPORT|Upload|upload" ; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: rm -f build/key.p8; echo "SUMMARY key:$HAS_KEY app:${{ steps.apple.outputs.app }} build:${{ github.run_number }}"
