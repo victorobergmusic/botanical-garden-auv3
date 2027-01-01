@@ -7,7 +7,7 @@ import WebKit
 final class GardenView: UIView, WKScriptMessageHandler, WKNavigationDelegate {
     let unit: GardenUnit, web: WKWebView
     private(set) var ready = false
-    private var link: CADisplayLink?; private var waiting = false, changed: [String: Float] = [:], look: [String: Any]?, token: AUParameterObserverToken?, sliders: UIView?, tries = 0
+    private var link: CADisplayLink?; private var waiting = false, asked = 0.0, changed: [String: Float] = [:], look: [String: Any]?, token: AUParameterObserverToken?, sliders: UIView?, tries = 0
 
     init(unit: GardenUnit) {
         self.unit = unit
@@ -36,8 +36,8 @@ final class GardenView: UIView, WKScriptMessageHandler, WKNavigationDelegate {
         unit.resetPicture(); let l = CADisplayLink(target: Ticker { [weak self] in self?.tick() }, selector: #selector(Ticker.tick)); l.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30); l.add(to: .main, forMode: .common); link = l
     }
     private func tick() {
-        guard ready, !waiting else { return }
-        let picture = unit.takePicture(); var call = "receive(\(picture)"; call += ",\(Self.json(changed.isEmpty ? nil : changed)),\(Self.json(look)))"; changed = [:]; look = nil; waiting = true
+        let now = CACurrentMediaTime(); guard ready, !waiting || now - asked > 2 else { return }      // an answer that never comes must not freeze the garden
+        let picture = unit.takePicture(); var call = "receive(\(picture)"; call += ",\(Self.json(changed.isEmpty ? nil : changed)),\(Self.json(look)))"; changed = [:]; look = nil; waiting = true; asked = now
         web.evaluateJavaScript(call) { [weak self] _, _ in self?.waiting = false }
     }
     private static func json(_ x: Any?) -> String { guard let x, JSONSerialization.isValidJSONObject(x), let d = try? JSONSerialization.data(withJSONObject: x), let s = String(data: d, encoding: .utf8) else { return "null" }; return s }
