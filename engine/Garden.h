@@ -56,6 +56,7 @@ public:
   Engine(double sampleRate, int seed);
   double p[ParamCount];
   bool playing = false, autoSeed = true, along = false;      // along: the ensemble plays together with the live sound
+  bool rests = false;                                        // without live sound: the ensemble is quiet, and only notes sent here sound
   int mode = 0;                                              // 0: the ensemble. 2: live sound from the host
 
   // in may be null. in and out may be the same buffers.
@@ -72,6 +73,7 @@ public:
   Plant* find(int id);
   void capture(Plant& e);
   void pattern(Plant& e);
+  bool ensemble() const { return mode == 2 ? along : !rests; }
   double degToMidi(double deg) const;
   void changed(Plant& e) { e.held = true; ev.dirty = true; }
   int semitones(const Plant& e) const;

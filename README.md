@@ -7,7 +7,8 @@
 - [x] The sound engine in C++, the same as the web version sample by sample
 - [x] The effect plugin
 - [x] The garden on screen
-- [ ] The instrument plugin
+- [x] The instrument plugin
+- [ ] Tried on a real iPad
 
 ## What is where
 

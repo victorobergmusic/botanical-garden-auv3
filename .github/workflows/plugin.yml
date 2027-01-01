@@ -20,7 +20,7 @@ jobs:
       - name: Pictures
         if: always()
         run: |
-          APP=$(find build/sim/Build/Products -maxdepth 2 -name BotanicalGarden.app | head -1); xcrun simctl install $ID "$APP"; for a in -garden -host -welcome; do xcrun simctl launch --terminate-running-process --stdout=$PWD/build/said$a.txt --stderr=$PWD/build/said$a.txt $ID com.victorobergmusic.botanicalgarden $a; sleep $([ $a = -welcome ] && echo 6 || echo 45); xcrun simctl io $ID screenshot build/shot$a.png; sips -s format jpeg -s formatOptions 55 -Z 1400 build/shot$a.png --out build/small$a.jpg > /dev/null; echo "PICTURE$a $(base64 < build/small$a.jpg | tr -d "\n")"; done; grep -h HOST build/said*.txt; python3 tools/crashes.py
+          APP=$(find build/sim/Build/Products -maxdepth 2 -name BotanicalGarden.app | head -1); xcrun simctl install $ID "$APP"; for a in -garden -host -instrument -welcome; do xcrun simctl launch --terminate-running-process --stdout=$PWD/build/said$a.txt --stderr=$PWD/build/said$a.txt $ID com.victorobergmusic.botanicalgarden $([ $a = -instrument ] && echo -host) $a; sleep $([ $a = -welcome ] && echo 6 || echo 45); xcrun simctl io $ID screenshot build/shot$a.png; sips -s format jpeg -s formatOptions 55 -Z 1400 build/shot$a.png --out build/small$a.jpg > /dev/null; echo "PICTURE$a $(base64 < build/small$a.jpg | tr -d "\n")"; done; grep -h HOST build/said*.txt; python3 tools/crashes.py
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: "result-${{ matrix.mac }}", path: "build/*.log\nbuild/*.png" }

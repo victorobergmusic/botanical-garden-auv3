@@ -11,14 +11,14 @@ targets:
     info:
       path: build/App-Info.plist
       properties: { CFBundleDisplayName: Botanical Garden, CFBundleShortVersionString: $(MARKETING_VERSION), CFBundleVersion: $(CURRENT_PROJECT_VERSION), UILaunchScreen: {}, ITSAppUsesNonExemptEncryption: false, UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight] }
-    dependencies: [{ target: GardenEffect }]
-  GardenEffect:
+    dependencies: [{ target: GardenPlugin }]
+  GardenPlugin:
     type: app-extension
     platform: iOS
     sources: [plugin, engine]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.victorobergmusic.botanicalgarden.effect } }
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.victorobergmusic.botanicalgarden.plugin } }
     info:
-      path: build/Effect-Info.plist
+      path: build/Plugin-Info.plist
       properties:
         CFBundleDisplayName: Botanical Garden
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -27,7 +27,9 @@ targets:
           NSExtensionPointIdentifier: com.apple.AudioUnit-UI
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).GardenViewController
           NSExtensionAttributes:
-            AudioComponents: [{ name: "Victor Öberg: Botanical Garden", description: Botanical Garden, type: aumf, subtype: gdfx, manufacturer: VOgd, version: 1, sandboxSafe: true, factoryFunction: $(PRODUCT_MODULE_NAME).GardenViewController, tags: [Effects, Delay, Granular] }]
+            AudioComponents: 
+              - { name: "Victor Öberg: Botanical Garden", description: Botanical Garden, type: aumf, subtype: gdfx, manufacturer: VOgd, version: 1, sandboxSafe: true, factoryFunction: $(PRODUCT_MODULE_NAME).GardenViewController, tags: [Effects, Delay, Granular] }
+              - { name: "Victor Öberg: Botanical Garden", description: Botanical Garden, type: aumu, subtype: gdin, manufacturer: VOgd, version: 1, sandboxSafe: true, factoryFunction: $(PRODUCT_MODULE_NAME).GardenViewController, tags: [Synthesizer, Granular] }
   PluginTests:
     type: bundle.unit-test
     platform: iOS

@@ -3,7 +3,7 @@
  * sends a picture of the sound 30 times a second and receives what your fingers do. */
 (function () {
 'use strict';
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), ALONE = !!window.INSTRUMENT;      // as an instrument, no sound comes in and the garden plays by itself
 const E = { MAX_PLANTS: 8, PITCHES: [24, 19, 12, 7, 0, -5, -12, -17, -24], SCALES: [[0, 3, 5, 7, 10], [0, 2, 4, 7, 9], [0, 2, 3, 5, 7, 9, 10], [0, 2, 4, 6, 7, 9, 11], [0, 2, 5, 7, 9]] };
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const SCALES = ['minor pentatonic', 'major pentatonic', 'dorian', 'lydian', 'open'];
@@ -18,7 +18,7 @@ const el = (tag, props, ...kids) => { const n = document.createElement(tag); for
 
 /* ----- the plugin ----- */
 const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.garden, send = m => { if (native) native.postMessage(m); };
-const S = { seed: 338, auto: true, along: false, page: 'garden', night: false, trans: 0.16, mix: [0, 1, 2, 3], p: { tempo: 76, root: 2, scale: 0, voice: 4, rain: 0.5, register: 0.45, light: 0.45, nature: 0.35, wander: 0.4, direct: 0.32, cutting: 0.4, growth: 0.4, wind: 0.4, stream: 1, cycle: 0.15, sway: 0.25, mist: 0.4, echo: 0.3, autumn: 0.12, volume: 0.8, swing: 0.2, mix: 0.5, mistLast: 0, input: 1 } };
+const S = { seed: 338, auto: true, along: ALONE, page: 'garden', night: false, trans: 0.16, mix: [0, 1, 2, 3], p: { tempo: 76, root: 2, scale: 0, voice: 4, rain: 0.5, register: 0.45, light: 0.45, nature: 0.35, wander: 0.4, direct: 0.32, cutting: 0.4, growth: 0.4, wind: 0.4, stream: 1, cycle: 0.15, sway: 0.25, mist: 0.4, echo: 0.3, autumn: 0.12, volume: 0.8, swing: 0.2, mix: 0.5, mistLast: 0, input: 1 } };
 const live = { plants: [], heads: [], sel: null, playing: false, clk: 1, level: 0, hostTempo: 0, touches: new Map() };
 const garden = new Garden($('garden'));
 const setP = (name, value) => { S.p[name] = value; send({ k: 'param', name, value }); };
@@ -67,7 +67,7 @@ const PARAMS = {
   cycle: { name: 'Cycle', note: 'What you hear flows back into the stream and can be drunk again.' },
   wind: { name: 'Wind', note: 'Slow waves mix the plants for you. Each one comes and goes in its own time.' },
   mist: { name: 'Mist', note: 'The space around you. More mist makes it larger and more blurred.' }, echo: { name: 'Echo', note: 'A dotted eighth that follows the stream and bounces from side to side.' },
-  sway: { name: 'Sway', note: 'The pitch drifts, as on a worn tape.' }, autumn: { name: 'Autumn', note: 'The sound sheds its leaves: dropouts, skips and hiss.' }, volume: { name: 'Volume', note: 'How loud the garden is. Your dry sound is not affected.' },
+  sway: { name: 'Sway', note: 'The pitch drifts, as on a worn tape.' }, autumn: { name: 'Autumn', note: 'The sound sheds its leaves: dropouts, skips and hiss.' }, volume: { name: 'Volume', note: ALONE ? 'Output level.' : 'How loud the garden is. Your dry sound is not affected.' },
   register: { name: 'Register', step: 0.5, fmt: v => ['low', 'middle', 'high'][Math.round(v * 2)] }, light: { name: 'Light' }, nature: { name: 'Nature' }, wander: { name: 'Wander' },
   direct: { name: 'Source level' }, swing: { name: 'Swing' },
 };
@@ -77,11 +77,13 @@ function pSlider(name, root, noNote) { const c = Object.assign({}, PARAMS[name],
 PAGES.forEach(([id, name], i) => $('tabs').append(el('button', { id: 't-' + id, onclick: () => go(id) }, el('b', {}, String(i + 1)), name)));
 function go(id) { S.page = id; PAGES.forEach(([p]) => { $('p-' + p).hidden = p !== id; $('t-' + p).setAttribute('aria-current', p === id ? 'page' : 'false'); }); if (id === 'plants') paintPlants(); stage(); }
 slider($('s-trans'), { name: 'Transparency', max: 0.8, get: () => S.trans, set: v => { S.trans = v; look(); keep(); }, fmt: v => Math.round(v * 100) + '%' });
-['mix', 'stream', 'cutting', 'growth', 'cycle', 'mist'].forEach(n => $('macros').append(pSlider(n, null, true)));
+[ALONE ? 'rain' : 'mix', 'stream', 'cutting', 'growth', 'cycle', 'mist'].forEach(n => $('macros').append(pSlider(n, null, true)));
 $('auto').onclick = () => { S.auto = !S.auto; send({ k: 'param', name: 'auto', value: S.auto ? 1 : 0 }); paintTop(); };
+const along = () => { S.along = !S.along; send({ k: 'param', name: 'along', value: S.along ? 1 : 0 }); paintTop(); paintSource(); };
+if (ALONE) document.documentElement.classList.add('alone'), $('auto').before(el('button', { id: 'ens', class: 'b', onclick: along }, 'Ensemble'));
 $('night').onclick = () => { S.night = !S.night; look(); keep(); };
 $('seed').onclick = () => { garden.clear(); live.sel = null; send({ k: 'seed', seed: 1 + Math.floor(Math.random() * 9998) }); };
-function paintTop() { $('auto').setAttribute('aria-pressed', S.auto); $('meta').textContent = `Seed ${String(S.seed).padStart(4, '0')}`; }
+function paintTop() { if (ALONE) $('ens').setAttribute('aria-pressed', S.along); $('auto').setAttribute('aria-pressed', S.auto); $('meta').textContent = `Seed ${String(S.seed).padStart(4, '0')}`; }
 const paintMeta = () => {};
 function look() {
   const r = document.documentElement; r.classList.toggle('night', S.night); r.style.setProperty('--t', Math.round((1 - S.trans) * 100) + '%'); $('night').setAttribute('aria-pressed', S.night);
@@ -157,9 +159,9 @@ function paintPlants(force) {
 
 /* ----- source ----- */
 const voiceBox = el('div', { class: 'voices' }), rootBox = el('div', { class: 'pick' }), scaleBox = el('div', { class: 'pick' }), keyBox = el('div', { class: 'keys' }), joinBox = el('div');
-$('p-source').append(el('div', {}, el('h2', {}, 'Source'), pSlider('input', null, true), joinBox, voiceBox), el('div', {}, rootBox, scaleBox, el('div', { class: 'grid2' }, ...['rain', 'wander', 'nature', 'register', 'light', 'direct', 'tempo', 'swing'].map(n => pSlider(n, null, true))), el('p', { class: 'habit', id: 'host' })), keyBox);
+$('p-source').append(el('div', {}, el('h2', {}, 'Source'), ...(ALONE ? [] : [pSlider('input', null, true)]), joinBox, voiceBox), el('div', {}, rootBox, scaleBox, el('div', { class: 'grid2' }, ...['rain', 'wander', 'nature', 'register', 'light', 'direct', 'tempo', 'swing'].map(n => pSlider(n, null, true))), el('p', { class: 'habit', id: 'host' })), keyBox);
 function paintSource() {
-  joinBox.replaceChildren(el('button', { class: 'b wide', 'aria-pressed': S.along, onclick: () => { S.along = !S.along; send({ k: 'param', name: 'along', value: S.along ? 1 : 0 }); paintSource(); } }, 'Ensemble joins'), el('p', { class: 'habit' }, S.along ? 'The garden plays its own instruments together with your sound.' : 'Your sound flows into the stream. The instruments below only sound from the keys or MIDI.'));
+  joinBox.replaceChildren(el('button', { class: 'b wide', 'aria-pressed': S.along, onclick: along }, ALONE ? 'Ensemble plays' : 'Ensemble joins'), el('p', { class: 'habit' }, ALONE ? (S.along ? 'The garden plays these instruments by itself. MIDI and the keys below play them too.' : 'The ensemble rests. Only MIDI and the keys below play these instruments.') : S.along ? 'The garden plays its own instruments together with your sound.' : 'Your sound flows into the stream. The instruments below only sound from the keys or MIDI.'));
   const n = KINDS.filter(k => S.mix.includes(k)).length, alone = v => () => { setP('voice', v); paintSource(); };
   const row = (v, a, b) => { const on = S.mix.includes(v), sel = S.p.voice === v; return el('div', { class: 'vrow' + (sel ? ' on' : '') }, el('button', { class: 'tick', role: 'checkbox', 'aria-checked': on, 'aria-label': `${a} in Mixed`, onclick: () => { S.mix = on ? S.mix.filter(k => k !== v) : [...S.mix, v].sort((x, y) => x - y); if (S.p.voice !== 4) setP('voice', 4); send({ k: 'use', mixed: S.mix }); paintSource(); } }, on ? '[x]' : '[ ]'), el('button', { 'aria-pressed': sel, onclick: alone(v) }, el('b', {}, a), b)); };
   voiceBox.replaceChildren(el('div', { class: 'vrow all' + (S.p.voice === 4 ? ' on' : '') }, el('button', { 'aria-pressed': S.p.voice === 4, onclick: alone(4) }, el('b', {}, 'Mixed'), n ? `${n} of ${KINDS.length} play together` : 'none ticked')), el('div', { class: 'vlist' }, ...KINDS.map(k => row(k, ...VOICES[k]))));
@@ -175,12 +177,12 @@ keyBox.addEventListener('pointerdown', e => { keyBox.setPointerCapture(e.pointer
 /* ----- climate ----- */
 const meter = el('u'), mistBox = el('div', { class: 'order' });
 function paintMist() { const on = !!S.p.mistLast; mistBox.replaceChildren(el('button', { class: 'b', 'aria-pressed': on, onclick: () => { setP('mistLast', on ? 0 : 1); paintMist(); } }, 'Mist last')); }
-$('p-climate').append(el('h2', {}, 'Climate'), el('div', { class: 'meter', 'aria-hidden': 'true' }, meter), el('div', { class: 'grid2' }, ...['mix', 'stream', 'cutting', 'growth', 'wind', 'cycle', 'echo', 'mist', 'sway', 'autumn', 'volume'].map(n => (n === 'mist' ? el('div', {}, pSlider(n), mistBox) : pSlider(n)))));
+$('p-climate').append(el('h2', {}, 'Climate'), el('div', { class: 'meter', 'aria-hidden': 'true' }, meter), el('div', { class: 'grid2' }, ...[...(ALONE ? [] : ['mix']), 'stream', 'cutting', 'growth', 'wind', 'cycle', 'echo', 'mist', 'sway', 'autumn', 'volume'].map(n => (n === 'mist' ? el('div', {}, pSlider(n), mistBox) : pSlider(n)))));
 
 /* ----- messages and help ----- */
 let toastT; function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4500); }
-$('help').onclick = () => { $('info').replaceChildren(el('h2', {}, 'How to tend the garden'), el('p', {}, 'What plays above this effect flows into the stream, drifts to the right and is gone after eight seconds. Every leaf is a note. The plants drink whatever drifts past their roots, and they are what you hear when the sound is wet.'),
-  el('dl', {}, ...[['Tap', 'in the garden to plant. The root drinks the sound at that spot: further right is older sound. In the stream the pitch is unchanged, above it the plant sounds higher and below it lower, in four even steps each way.'], ['Drag', 'a plant to a new place and it drinks new sound.'], ['Hold', 'a finger in the water and move it: you play the stream directly.'], ['Dry / wet', 'from only your sound to only the garden.'], ['Self-seeding', 'the garden plants and digs up by itself. Whatever you touch is left alone.'], ['Ensemble joins', "on the Source page: the garden's own instruments play too. MIDI notes sent to this effect play them as well."], ['Stream', 'the speed of time. Try slowing it down in the middle of a piece.'], ['Cycle', 'what you hear flows back and is drunk again.'], ['Tempo', 'comes from the host.']].flatMap(([x, y]) => [el('dt', {}, x), el('dd', {}, y)])), el('button', { class: 'b', onclick: () => $('info').close() }, 'Close')); $('info').showModal(); };
+$('help').onclick = () => { $('info').replaceChildren(el('h2', {}, 'How to tend the garden'), el('p', {}, (ALONE ? 'What the ensemble and you play' : 'What plays above this effect') + ' flows into the stream, drifts to the right and is gone after eight seconds. Every leaf is a note. The plants drink whatever drifts past their roots, and ' + (ALONE ? 'answer with new music made from it.' : 'they are what you hear when the sound is wet.')),
+  el('dl', {}, ...[['Tap', 'in the garden to plant. The root drinks the sound at that spot: further right is older sound. In the stream the pitch is unchanged, above it the plant sounds higher and below it lower, in four even steps each way.'], ['Drag', 'a plant to a new place and it drinks new sound.'], ['Hold', 'a finger in the water and move it: you play the stream directly.'], ALONE ? ['Ensemble', 'the garden plays by itself. Switch it off to play everything yourself. MIDI notes sent to this instrument always sound, with the instruments chosen on the Source page.'] : ['Dry / wet', 'from only your sound to only the garden.'], ['Self-seeding', 'the garden plants and digs up by itself. Whatever you touch is left alone.'], ...(ALONE ? [['Rain', 'how many notes the ensemble plays.']] : [['Ensemble joins', "on the Source page: the garden's own instruments play too. MIDI notes sent to this effect play them as well."]]), ['Stream', 'the speed of time. Try slowing it down in the middle of a piece.'], ['Cycle', 'what you hear flows back and is drunk again.'], ['Tempo', 'comes from the host.']].flatMap(([x, y]) => [el('dt', {}, x), el('dd', {}, y)])), el('button', { class: 'b', onclick: () => $('info').close() }, 'Close')); $('info').showModal(); };
 
 /* ----- drawing ----- */
 function stage() { const m = $('main').getBoundingClientRect(), small = innerWidth < 700, ins = $('insp').hidden || S.page !== 'garden' ? 0 : 292; garden.setStage({ top: m.top, bottom: innerHeight - m.bottom + (small && ins ? m.height * 0.62 : 0), right: small ? 0 : ins }); }

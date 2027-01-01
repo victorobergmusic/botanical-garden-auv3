@@ -21,10 +21,11 @@ struct Kernel {
   os_unfair_lock lock = OS_UNFAIR_LOCK_INIT; PlantState plants[garden::MAX_PLANTS]{}; int nPlants = 0; Picture picture;   // behind the lock
   std::atomic<unsigned> blocks{ 0 }; float mixedNow = -1;
   std::atomic<bool> bypass{ false };
+  const bool instrument;                          // no sound comes in, and the ensemble plays by itself unless it is told to rest
 
-  Kernel() { for (int i = 0; i < garden::ParamCount; i++) value[i] = (float)garden::PARAMS[i].def; value[garden::VoiceKind] = 4; value[SeedParam] = 338; value[AutoParam] = 1; value[AlongParam] = 0; value[MixedParam] = 15; }
+  explicit Kernel(bool i) : instrument(i) { for (int k = 0; k < garden::ParamCount; k++) value[k] = (float)garden::PARAMS[k].def; value[garden::VoiceKind] = 4; value[SeedParam] = 338; value[AutoParam] = 1; value[AlongParam] = i ? 1 : 0; value[MixedParam] = 15; }
   void prepare(double rate) {
-    auto e = std::make_unique<garden::Engine>(rate, (int)value[SeedParam].load()); e->mode = 2; seedNow = value[SeedParam]; for (int i = 0; i < garden::ParamCount; i++) e->p[i] = value[i];
+    auto e = std::make_unique<garden::Engine>(rate, (int)value[SeedParam].load()); e->mode = instrument ? 0 : 2; seedNow = value[SeedParam]; for (int i = 0; i < garden::ParamCount; i++) e->p[i] = value[i];
     e->setPlaying(true); mixedNow = -1; for (int i = 0; i < nPlants; i++) plant(*e, plants[i]); engine = std::move(e);
   }
   bool send(const Command& c) { const unsigned h = head.load(std::memory_order_relaxed); if (h - tail.load(std::memory_order_acquire) >= 256) return false; ring[h & 255] = c; head.store(h + 1, std::memory_order_release); return true; }
@@ -54,7 +55,7 @@ struct Kernel {
   // tempo 0: the host has none. beat < 0: the host stands still, and the garden keeps its own time.
   void process(const float* il, const float* ir, float* ol, float* orr, int n, double tempo, double beat) {
     garden::Engine& e = *engine; for (int i = 0; i < garden::ParamCount; i++) e.p[i] = value[i].load(std::memory_order_relaxed); if (tempo > 0) e.p[garden::Tempo] = tempo < 20 ? 20 : tempo > 400 ? 400 : tempo;
-    e.autoSeed = value[AutoParam] > 0.5f; e.along = value[AlongParam] > 0.5f; const float m = value[MixedParam]; if (m != mixedNow) { mixedNow = m; int k[13], c = 0; for (int i = 0; i < 13; i++) if ((int)m >> i & 1) k[c++] = i; e.players(k, c); }
+    e.autoSeed = value[AutoParam] > 0.5f; e.along = value[AlongParam] > 0.5f; e.rests = !e.along; const float m = value[MixedParam]; if (m != mixedNow) { mixedNow = m; int k[13], c = 0; for (int i = 0; i < 13; i++) if ((int)m >> i & 1) k[c++] = i; e.players(k, c); }
     const float s = value[SeedParam]; if (s != seedNow) { seedNow = s; e.reseed((int)s ? (int)s : 427); }
     for (unsigned t = tail.load(std::memory_order_relaxed); t != head.load(std::memory_order_acquire); t++) { apply(ring[t & 255]); tail.store(t + 1, std::memory_order_release); }
     if (beat >= 0) e.follow(beat); e.process(il, ir, ol, orr, n);

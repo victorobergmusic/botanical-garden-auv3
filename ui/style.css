@@ -119,6 +119,7 @@ dialog dl{display:grid;grid-template-columns:132px 1fr;gap:8px 14px;margin:14px 
 .r1{border-bottom-width:2px}.wide{width:100%;margin:6px 0 2px}#p-source .habit{margin:6px 0 10px}#meta{flex:none}
 #top,#macros{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}#macros{padding:6px max(14px,env(safe-area-inset-right,0px)) calc(6px + var(--sb)) max(14px,env(safe-area-inset-left,0px))}
 @media(max-width:900px){#meta{display:none}.r1 nav button{padding:0 8px}.r1 .b{padding:0 9px}}
-@media(max-width:760px){#tabs b{display:none}}
+@media(max-width:760px){#tabs b,#ens{display:none}}
+@media(max-width:1280px){.alone #s-trans span{display:none}.alone .sl.mini#s-trans{grid-template-columns:0 64px 44px}}
 @media(max-height:460px){.r1{height:40px}.r1 .b{height:32px}#macros{height:calc(56px + var(--sb));grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding-top:2px;padding-bottom:calc(2px + var(--sb))}#macros .sl{height:44px}#main{bottom:calc(56px + var(--sb))}}
 @media(max-height:460px) and (max-width:700px){#insp{height:auto;top:0;bottom:0;left:auto;width:292px;border-left:1px solid var(--ink);border-top:0}#toast{bottom:calc(70px + var(--sb))}#macros .sl span{font-size:12px}#macros .sl output{font-size:13px}}

@@ -5,9 +5,11 @@ import XCTest
 /// Loads the installed plugin the way a host does, in its own process, and sends sound through it.
 final class PluginTests: XCTestCase {
     let what = AudioComponentDescription(componentType: kAudioUnitType_MusicEffect, componentSubType: 0x67646678, componentManufacturer: 0x564F6764, componentFlags: 0, componentFlagsMask: 0)   // gdfx VOgd
+    let instrument = AudioComponentDescription(componentType: kAudioUnitType_MusicDevice, componentSubType: 0x6764696E, componentManufacturer: 0x564F6764, componentFlags: 0, componentFlagsMask: 0)   // gdin VOgd
     let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
 
-    func load() throws -> AVAudioUnit {
+    func load(_ which: AudioComponentDescription? = nil) throws -> AVAudioUnit {
+        let what = which ?? self.what
         var found: AVAudioUnit?; var problem: Error?
         for _ in 0..<20 where AVAudioUnitComponentManager.shared().components(matching: what).isEmpty { RunLoop.current.run(until: Date().addingTimeInterval(1)) }
         let done = expectation(description: "loads"); AVAudioUnit.instantiate(with: what, options: .loadOutOfProcess) { found = $0; problem = $1; done.fulfill() }; wait(for: [done], timeout: 60)
@@ -52,7 +54,32 @@ final class PluginTests: XCTestCase {
         let v = try load(); v.auAudioUnit.fullState = back; XCTAssertEqual(try value(v, "mist").value, 0.77, accuracy: 1e-4); let again = try XCTUnwrap((v.auAudioUnit.fullState?["botanical-garden"] as? [String: Any])?["plants"] as? [[String: Any]])
         XCTAssertEqual(again.map { $0["type"] as? Int }, plants.map { $0["type"] as? Int }); XCTAssertEqual(again.count, plants.count); try value(v, "auto").value = 0; let r = try play(v, seconds: 10); XCTAssertGreaterThan(rms(r.heard[(4 * 48000)...]), 0.005); print("GARDEN saved: \(plants.count) plants, \(data.count) bytes")
     }
+    /// The instrument, alone in a channel. `each` is called before every block of 512 samples.
+    func listen(_ u: AVAudioUnit, seconds: Int, each: (Int) -> Void = { _ in }) throws -> [Float] {
+        let engine = AVAudioEngine(); try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512); engine.attach(u); engine.connect(u, to: engine.mainMixerNode, format: format); try engine.start()
+        let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512)!; var heard: [Float] = []
+        while heard.count < seconds * 48000 { each(heard.count); XCTAssertEqual(try engine.renderOffline(512, to: out), .success); heard.append(contentsOf: UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))) }
+        engine.stop(); engine.detach(u); return heard
+    }
+    func testInstrumentPlaysByItself() throws {
+        let u = try load(instrument); XCTAssertEqual(u.auAudioUnit.inputBusses.count, 0); XCTAssertNil(u.auAudioUnit.parameterTree?.allParameters.first { $0.identifier == "mix" }); XCTAssertEqual(try value(u, "along").value, 1)
+        let x = try listen(u, seconds: 30), peak = x.map(abs).max()!; XCTAssertFalse(x.contains { !$0.isFinite }); XCTAssertGreaterThan(rms(x[(8 * 48000)...]), 0.01); XCTAssertLessThanOrEqual(peak, 1)
+        let plants = (u.auAudioUnit.fullState?["botanical-garden"] as? [String: Any])?["plants"] as? [Any]; XCTAssertGreaterThan(plants?.count ?? 0, 1); print("GARDEN instrument: rms \(rms(x[(8 * 48000)...])), peak \(peak), \(plants?.count ?? 0) plants")
+    }
+    func testInstrumentPlaysFromMIDI() throws {
+        let u = try load(instrument); try value(u, "along").value = 0; try value(u, "auto").value = 0; try value(u, "voice").value = 0; try value(u, "autumn").value = 0
+        let x = try listen(u, seconds: 10) { n in if n == 512 * 400 { let note: [UInt8] = [0x90, 62, 110]; u.auAudioUnit.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, 3, note) } }
+        let before = x[0..<(512 * 400)].map(abs).max()!, after = rms(x[(512 * 400)..<(512 * 400 + 24000)]); print("GARDEN MIDI: \(before) before the note, rms \(after) after"); XCTAssertLessThan(before, 0.001); XCTAssertGreaterThan(after, 0.003)
+    }
+    func testInstrumentIsSaved() throws {
+        let u = try load(instrument); try value(u, "rain").value = 0.83; try value(u, "along").value = 0; let data = try PropertyListSerialization.data(fromPropertyList: try XCTUnwrap(u.auAudioUnit.fullState), format: .binary, options: 0)
+        let v = try load(instrument); v.auAudioUnit.fullState = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]); XCTAssertEqual(try value(v, "rain").value, 0.83, accuracy: 1e-4); XCTAssertEqual(try value(v, "along").value, 0)
+    }
+    /// Both at once in one process, as when a piano channel has the effect and another channel the instrument.
+    func testBothAtOnce() throws {
+        let a = try load(), b = try load(instrument); try value(a, "mist").value = 0.11; try value(b, "mist").value = 0.99; XCTAssertEqual(try value(a, "mist").value, 0.11, accuracy: 1e-4); let y = try listen(b, seconds: 10), x = try play(a, seconds: 10).heard; XCTAssertGreaterThan(rms(x[96000...]), 0.01); XCTAssertGreaterThan(rms(y[96000...]), 0.01)
+    }
     func testItHasAView() throws {
-        let u = try load(), done = expectation(description: "view"); var view: UIViewController?; u.auAudioUnit.requestViewController { view = $0; done.fulfill() }; wait(for: [done], timeout: 30); XCTAssertNotNil(view)
+        for w in [what, instrument] { let u = try load(w), done = expectation(description: "view"); var view: UIViewController?; u.auAudioUnit.requestViewController { view = $0; done.fulfill() }; wait(for: [done], timeout: 30); XCTAssertNotNil(view) }
     }
 }

@@ -222,7 +222,7 @@ void Engine::renderWild(int n) {
 }
 void Engine::tick() {
   Rng& r = rnd; step++; const int s32 = step % 32, s16 = step % 16; if (s16 == 0) { bar = step / 16; onBar(); }
-  const int* pg = arcPos > 0.52 ? prog2 : prog; const int chord = pg[(bar / 2) % 4]; const bool own = mode != 2 || along; const double dens = own ? p[Rain] : 0;
+  const int* pg = arcPos > 0.52 ? prog2 : prog; const int chord = pg[(bar / 2) % 4]; const bool own = ensemble(); const double dens = own ? p[Rain] : 0;
   if (dens > 0.02) {
     for (int i = 0; i < nMotif; i++) { const MotifNote m = motif[i]; if (m.s == s32 && m.w <= dens * 1.15 && r() < 0.35 + dens * 0.75) note(degToMidi(m.d + chord), m.v * (0.75 + r() * 0.3)); }
     if (s32 == 0 && r() < 0.4 + dens * 0.5) note(degToMidi(chord) - 12, 0.62);
@@ -364,7 +364,7 @@ void Engine::block(const float* inL, const float* inR, float* L, float* R, int n
   if (playing) {
     while (nextStep <= pos) { tick(); const double sw = step % 2 == 0 ? 1 + p[Swing] * 0.16 : 1 - p[Swing] * 0.16; nextStep = std::max(nextStep, pos - stepLen()) + stepLen() * sw; }
     arcPos += n / sr / arcLen; if (arcPos >= 1) arcPos = 0.12;
-    const double dtb = n / sr, nat = mode != 2 || along ? p[Nature] : 0;
+    const double dtb = n / sr, nat = ensemble() ? p[Nature] : 0;
     if (nat > 0.01) {
       if (r() < nat * nat * 6 * dtb) { ping(); if (r() < 0.3) ping(); }
       if (r() < nat * 16 * dtb) { const double a = r(), b = r(); wild(0, nat * (0.02 + 0.05 * a * b)); }

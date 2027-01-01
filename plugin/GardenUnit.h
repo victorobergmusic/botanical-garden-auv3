@@ -2,8 +2,10 @@
 #import <AVFoundation/AVFoundation.h>
 
 NS_ASSUME_NONNULL_BEGIN
-/// Botanical Garden as an Audio Unit. The host's sound flows into the stream.
+/// Botanical Garden as an Audio Unit. As an effect, the host's sound flows into the stream. As an instrument, the garden plays by itself and from MIDI.
 @interface GardenUnit : AUAudioUnit
+/// Made as an instrument: nothing comes in.
+@property (nonatomic, readonly) BOOL instrument;
 /// The plants as they are now: id, type, u, v, semitones and so on.
 - (NSArray<NSDictionary<NSString *, id> *> *)plants;
 /// What has sounded since the last call, as JSON for the garden on the screen.

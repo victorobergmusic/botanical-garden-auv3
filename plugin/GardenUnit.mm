@@ -22,10 +22,10 @@ static NSString *const GardenKey = @"botanical-garden";
 
 - (instancetype)initWithComponentDescription:(AudioComponentDescription)d options:(AudioComponentInstantiationOptions)o error:(NSError **)err {
   if (!(self = [super initWithComponentDescription:d options:o error:err])) return nil;
-  _kernel = std::make_unique<Kernel>();
+  _instrument = d.componentType == kAudioUnitType_MusicDevice; _kernel = std::make_unique<Kernel>(_instrument);
   AVAudioFormat *f = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:48000 channels:2];
   _in = [[AUAudioUnitBus alloc] initWithFormat:f error:err]; _out = [[AUAudioUnitBus alloc] initWithFormat:f error:err]; if (!_in || !_out) return nil;
-  _ins = [[AUAudioUnitBusArray alloc] initWithAudioUnit:self busType:AUAudioUnitBusTypeInput busses:@[_in]];
+  _ins = [[AUAudioUnitBusArray alloc] initWithAudioUnit:self busType:AUAudioUnitBusTypeInput busses:_instrument ? @[] : @[_in]];
   _outs = [[AUAudioUnitBusArray alloc] initWithAudioUnit:self busType:AUAudioUnitBusTypeOutput busses:@[_out]];
   self.maximumFramesToRender = 4096; [self buildParameters]; return self;
 }
@@ -36,10 +36,11 @@ static NSString *const GardenKey = @"botanical-garden";
   const AudioUnitParameterOptions rw = kAudioUnitParameterFlag_IsReadable | kAudioUnitParameterFlag_IsWritable; NSMutableArray *all = [NSMutableArray array];
   auto add = [&](NSString *k, NSString *n, AUParameterAddress a, double lo, double hi, AudioUnitParameterUnit u, NSArray *names, double def) { AUParameter *p = [AUParameterTree createParameterWithIdentifier:k name:n address:a min:lo max:hi unit:u unitName:nil flags:rw valueStrings:names dependentParameters:nil]; p.value = def; [all addObject:p]; };
   for (int i = 0; i < ParamCount; i++) {
+    if (_instrument && (i == Mix || i == InputGain)) continue;                                          // there is nothing dry to mix with
     const ParamInfo &q = PARAMS[i]; NSArray *names = i == Root ? keys : i == Scale ? scales : i == VoiceKind ? voices : nil;
     add(@(q.name), @(q.label), i, q.min, q.max, names ? kAudioUnitParameterUnit_Indexed : i == MistLast ? kAudioUnitParameterUnit_Boolean : i == Tempo ? kAudioUnitParameterUnit_BPM : kAudioUnitParameterUnit_Generic, names, _kernel->value[i]);
   }
-  add(@"seed", @"Seed", SeedParam, 0, 9999, kAudioUnitParameterUnit_Generic, nil, 338); add(@"auto", @"Self-seeding", AutoParam, 0, 1, kAudioUnitParameterUnit_Boolean, nil, 1); add(@"along", @"Ensemble joins", AlongParam, 0, 1, kAudioUnitParameterUnit_Boolean, nil, 0);
+  add(@"seed", @"Seed", SeedParam, 0, 9999, kAudioUnitParameterUnit_Generic, nil, 338); add(@"auto", @"Self-seeding", AutoParam, 0, 1, kAudioUnitParameterUnit_Boolean, nil, 1); add(@"along", _instrument ? @"Ensemble" : @"Ensemble joins", AlongParam, 0, 1, kAudioUnitParameterUnit_Boolean, nil, _instrument ? 1 : 0);
   _tree = [AUParameterTree createTreeWithChildren:all]; Kernel *k = _kernel.get();
   _tree.implementorValueObserver = ^(AUParameter *p, AUValue v) { if (p.address < TreeParamCount) k->value[p.address] = v; };
   _tree.implementorValueProvider = ^AUValue(AUParameter *p) { return p.address < TreeParamCount ? k->value[p.address].load() : 0; };
@@ -48,7 +49,7 @@ static NSString *const GardenKey = @"botanical-garden";
 - (void)setParameterTree:(AUParameterTree *)t {}
 - (AUAudioUnitBusArray *)inputBusses { return _ins; }
 - (AUAudioUnitBusArray *)outputBusses { return _outs; }
-- (NSArray<NSNumber *> *)channelCapabilities { return @[@2, @2]; }
+- (NSArray<NSNumber *> *)channelCapabilities { return _instrument ? @[@0, @2] : @[@2, @2]; }
 - (BOOL)supportsUserPresets { return YES; }
 - (NSIndexSet *)supportedViewConfigurations:(NSArray<AUAudioUnitViewConfiguration *> *)a { return [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, a.count)]; }
 - (NSTimeInterval)tailTime { return 8; }
@@ -56,7 +57,7 @@ static NSString *const GardenKey = @"botanical-garden";
 - (BOOL)shouldBypassEffect { return _kernel->bypass; }
 
 - (BOOL)allocateRenderResourcesAndReturnError:(NSError **)err {
-  if (_in.format.sampleRate != _out.format.sampleRate || _in.format.channelCount != 2 || _out.format.channelCount != 2) { if (err) *err = [NSError errorWithDomain:NSOSStatusErrorDomain code:kAudioUnitErr_FormatNotSupported userInfo:nil]; return NO; }
+  if ((!_instrument && (_in.format.sampleRate != _out.format.sampleRate || _in.format.channelCount != 2)) || _out.format.channelCount != 2) { if (err) *err = [NSError errorWithDomain:NSOSStatusErrorDomain code:kAudioUnitErr_FormatNotSupported userInfo:nil]; return NO; }
   if (![super allocateRenderResourcesAndReturnError:err]) return NO;
   _buffers.assign((size_t)self.maximumFramesToRender * 4, 0); _music = self.musicalContextBlock; _transport = self.transportStateBlock; _kernel->prepare(_out.format.sampleRate); return YES;
 }
@@ -65,22 +66,26 @@ static NSString *const GardenKey = @"botanical-garden";
 - (AUInternalRenderBlock)internalRenderBlock {
   Kernel *k = _kernel.get(); std::vector<float> *buf = &_buffers; AUHostMusicalContextBlock __strong *music = &_music; AUHostTransportStateBlock __strong *transport = &_transport;
   return ^AUAudioUnitStatus(AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, AUAudioFrameCount n, NSInteger bus, AudioBufferList *out, const AURenderEvent *events, AURenderPullInputBlock pull) {
-    const size_t max = buf->size() / 4; if (!k->engine || n > max) return kAudioUnitErr_TooManyFramesToProcess; if (!pull) return kAudioUnitErr_NoConnection;
+    const size_t max = buf->size() / 4; if (!k->engine || n > max) return kAudioUnitErr_TooManyFramesToProcess; if (!pull && !k->instrument) return kAudioUnitErr_NoConnection;
 #if defined(__aarch64__)
     uint64_t fp; __asm__ volatile("mrs %0, fpcr" : "=r"(fp)); __asm__ volatile("msr fpcr, %0" : : "r"(fp | (1ull << 24)));     // vanishing numbers count as zero
 #endif
     float *b = buf->data(); struct { AudioBufferList l; AudioBuffer second; } in; in.l.mNumberBuffers = 2;
     for (int c = 0; c < 2; c++) in.l.mBuffers[c] = { 1, (UInt32)(n * sizeof(float)), b + c * max };
-    AudioUnitRenderActionFlags pf = 0; AUAudioUnitStatus st = pull(&pf, ts, n, 0, &in.l);
+    AudioUnitRenderActionFlags pf = 0; AUAudioUnitStatus st = k->instrument ? noErr : pull(&pf, ts, n, 0, &in.l);
     if (st == noErr) {
-      for (const AURenderEvent *e = events; e; e = e->head.next) {
-        if (e->head.eventType == AURenderEventParameter || e->head.eventType == AURenderEventParameterRamp) { if (e->parameter.parameterAddress < TreeParamCount) k->value[e->parameter.parameterAddress] = e->parameter.value; }
-        else if (e->head.eventType == AURenderEventMIDI && e->MIDI.length == 3 && (e->MIDI.data[0] & 0xF0) == 0x90 && e->MIDI.data[2]) k->engine->note(e->MIDI.data[1], e->MIDI.data[2] / 127.0);
-      }
       float *o[2]; for (int c = 0; c < 2; c++) { AudioBuffer &q = out->mBuffers[c < (int)out->mNumberBuffers ? c : 0]; if (!q.mData) q.mData = b + (2 + c) * max; q.mDataByteSize = (UInt32)(n * sizeof(float)); o[c] = (float *)q.mData; }
       double tempo = 0, beat = 0; bool moving = false; AUHostTransportStateFlags tf = 0; if (*transport && (*transport)(&tf, nil, nil, nil)) moving = (tf & AUHostTransportStateMoving) != 0; const bool has = *music && (*music)(&tempo, nil, nil, &beat, nil, nil);
-      const float *il = (const float *)in.l.mBuffers[0].mData, *ir = (const float *)in.l.mBuffers[1].mData;
-      if (k->bypass) { memmove(o[0], il, n * sizeof(float)); memmove(o[1], ir, n * sizeof(float)); } else k->process(il, ir, o[0], out->mNumberBuffers > 1 ? o[1] : nullptr, (int)n, has ? tempo : 0, has && moving ? beat : -1);
+      const float *il = k->instrument ? nullptr : (const float *)in.l.mBuffers[0].mData, *ir = k->instrument ? nullptr : (const float *)in.l.mBuffers[1].mData; const bool away = k->bypass; AUAudioFrameCount at = 0; double where = has && moving ? beat : -1;
+      auto run = [&](AUAudioFrameCount to) {                                                             // up to the next note, so that it starts where it should
+        if (to <= at) return; const AUAudioFrameCount m = to - at; if (!away) k->process(il ? il + at : nullptr, ir ? ir + at : nullptr, o[0] + at, out->mNumberBuffers > 1 ? o[1] + at : nullptr, (int)m, has ? tempo : 0, where);
+        else for (int c = 0; c < 2; c++) { const float *from = c ? ir : il; if (from) memmove(o[c] + at, from + at, m * sizeof(float)); else memset(o[c] + at, 0, m * sizeof(float)); } at = to; where = -1;
+      };
+      for (const AURenderEvent *e = events; e; e = e->head.next) {
+        if (e->head.eventType == AURenderEventParameter || e->head.eventType == AURenderEventParameterRamp) { const AUParameterAddress a = e->parameter.parameterAddress; if (a < TreeParamCount) k->value[a] = e->parameter.value; }
+        else if (e->head.eventType == AURenderEventMIDI && e->MIDI.length == 3 && (e->MIDI.data[0] & 0xF0) == 0x90 && e->MIDI.data[2]) { const double late = (double)e->head.eventSampleTime - ts->mSampleTime; if (late > 0 && late < n) run((AUAudioFrameCount)late); k->engine->note(e->MIDI.data[1], e->MIDI.data[2] / 127.0); }
+      }
+      run(n);
     }
 #if defined(__aarch64__)
     __asm__ volatile("msr fpcr, %0" : : "r"(fp));

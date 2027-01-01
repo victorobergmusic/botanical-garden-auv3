@@ -11,7 +11,7 @@ final class GardenView: UIView, WKScriptMessageHandler, WKNavigationDelegate {
 
     init(unit: GardenUnit) {
         self.unit = unit
-        let set = WKWebViewConfiguration(); set.suppressesIncrementalRendering = true; web = WKWebView(frame: .zero, configuration: set)
+        let set = WKWebViewConfiguration(); set.suppressesIncrementalRendering = true; if unit.instrument { set.userContentController.addUserScript(WKUserScript(source: "window.INSTRUMENT = true", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }; web = WKWebView(frame: .zero, configuration: set)
         super.init(frame: .zero)
         web.configuration.userContentController.add(Weakly(self), name: "garden")
         web.navigationDelegate = self; web.isOpaque = false; web.backgroundColor = .clear; web.scrollView.isScrollEnabled = false; web.scrollView.bounces = false; web.scrollView.contentInsetAdjustmentBehavior = .never; web.frame = bounds; web.autoresizingMask = [.flexibleWidth, .flexibleHeight]; addSubview(web)

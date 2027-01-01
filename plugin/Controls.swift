@@ -29,7 +29,7 @@ final class Garden: ObservableObject {
 struct Controls: View {
     @StateObject private var garden: Garden
     init(unit: GardenUnit) { _garden = StateObject(wrappedValue: Garden(unit)) }
-    private let sliders = ["mix", "input", "cutting", "growth", "wind", "stream", "cycle", "echo", "mist", "sway", "autumn", "volume"]
+    private let sliders = ["mix", "input", "rain", "cutting", "growth", "wind", "stream", "cycle", "echo", "mist", "sway", "autumn", "volume"]
 
     var body: some View {
         ScrollView {
