@@ -24,6 +24,6 @@ jobs:
         if: steps.apple.outputs.app == 'yes'
         env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}" }
         run: |
-          xcodebuild -exportArchive -archivePath build/garden.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export -allowProvisioningUpdates -authenticationKeyPath "$PWD/build/key.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | grep -E "error|warning|EXPORT|Upload|upload" ; exit ${PIPESTATUS[0]}
+          bash tools/sign.sh "${{ steps.apple.outputs.team }}"
       - if: always()
-        run: rm -f build/key.p8; echo "SUMMARY key:$HAS_KEY app:${{ steps.apple.outputs.app }} build:${{ github.run_number }}"
+        run: rm -rf build/key.p8 build/private_keys; echo "SUMMARY key:$HAS_KEY app:${{ steps.apple.outputs.app }} build:${{ github.run_number }}"

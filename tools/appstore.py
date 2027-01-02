@@ -44,9 +44,9 @@ def main():
         else: print("APPLE has", i)
     team = there[APP].get("seedId") or stop("Apple gave no team id."); print(f"::add-mask::{team}")
     out = pathlib.Path("build"); out.mkdir(exist_ok=True); p = out / "key.p8"; p.touch(0o600); p.write_text(text)
-    plistlib.dump({"method": "app-store-connect", "destination": "upload", "signingStyle": "automatic", "teamID": team, "manageAppVersionAndBuildNumber": False, "uploadSymbols": True}, open(out / "export.plist", "wb"))
+    plistlib.dump({"method": "app-store-connect", "destination": "export", "signingStyle": "automatic", "teamID": team, "manageAppVersionAndBuildNumber": False, "uploadSymbols": True}, open(out / "export.plist", "wb"))
     apps = [a for a in call(f"apps?filter[bundleId]={APP}", jwt)["data"] if a["attributes"]["bundleId"] == APP]
     print("APPLE app:", "ready" if apps else "not created yet")
-    with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f: f.write(f"app={'yes' if apps else 'no'}\n")
+    with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f: f.write(f"team={team}\n"); f.write(f"app={'yes' if apps else 'no'}\n")
 
 if __name__ == "__main__": main()
