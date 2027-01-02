@@ -11,13 +11,16 @@ P
 look() { # is this bundle signed for the App Store?
   local n=$(basename "$1") d; d=$(codesign -dvv "$1" 2>&1); codesign -d --entitlements - --xml "$1" > build/is.ent 2>/dev/null
   echo "SIGNED $n: $(echo "$d" | grep -m1 Authority | sed 's/:.*//; s/.*=//') | $(echo "$d" | grep -c '^Authority') in the chain | rights: $(plutil -convert json -o - build/is.ent 2>/dev/null | python3 -c 'import json,sys; print(sorted(json.load(sys.stdin)))' 2>/dev/null) | profile: $(ls "$1" | grep -c embedded.mobileprovision)"
+  echo "SIGNED   rule: $(codesign -d -r- "$1" 2>/dev/null | sed -E 's/(subject.CN\] = )"[^"]*"/\1(name)/')"
   codesign --verify --strict --verbose=2 "$1" 2>&1 | sed 's/^/SIGNED   /' | tail -3
   echo "$d" | grep -q "^Authority=.*Distribution" && codesign --verify --strict "$1" 2>/dev/null && grep -q "application-identifier" build/is.ent
 }
-for way in asis prepared; do
+# Apple's cloud signing writes a name with letters such as Ö in two different ways, and then refuses it. This rule goes by team instead.
+rule() { echo "=designated => identifier \"$1\" and anchor apple generic and certificate leaf[subject.OU] = \"$TEAM\""; }
+for way in prepared; do
   rm -rf build/$way.xcarchive build/out-$way; cp -R build/garden.xcarchive build/$way.xcarchive; A=build/$way.xcarchive/Products/Applications/BotanicalGarden.app
   if [ $way = prepared ]; then                                     # a provisional signature that says who it belongs to, for the export to replace
-    rights plugin $ID.plugin; rights app $ID; codesign -f -s - --entitlements build/plugin.ent --generate-entitlement-der "$A/PlugIns/GardenPlugin.appex" && codesign -f -s - --entitlements build/app.ent --generate-entitlement-der "$A" || exit 1
+    rights plugin $ID.plugin; rights app $ID; codesign -f -s - -r "$(rule $ID.plugin)" --entitlements build/plugin.ent --generate-entitlement-der "$A/PlugIns/GardenPlugin.appex" && codesign -f -s - -r "$(rule $ID)" --entitlements build/app.ent --generate-entitlement-der "$A" || exit 1
     plutil -replace ApplicationProperties.Team -string "$TEAM" build/$way.xcarchive/Info.plist; plutil -replace ApplicationProperties.SigningIdentity -string "Apple Distribution" build/$way.xcarchive/Info.plist
   fi
   xcodebuild -exportArchive -archivePath build/$way.xcarchive -exportOptionsPlist build/export.plist -exportPath build/out-$way "${AUTH[@]}" 2>&1 | grep -E "rror:|EXPORT"; [ -f build/out-$way/*.ipa ] || { echo "SIGNED $way: no file"; continue; }
