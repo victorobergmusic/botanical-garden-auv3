@@ -1,7 +1,7 @@
 name: BotanicalGarden
 options: { bundleIdPrefix: com.victorobergmusic, deploymentTarget: { iOS: "16.0" }, createIntermediateGroups: true }
 settings:
-  base: { SWIFT_VERSION: "5.0", CLANG_CXX_LANGUAGE_STANDARD: c++17, MARKETING_VERSION: "0.2", CURRENT_PROJECT_VERSION: "1", TARGETED_DEVICE_FAMILY: "2", SWIFT_OBJC_BRIDGING_HEADER: plugin/Bridging.h, GCC_OPTIMIZATION_LEVEL: "2", CLANG_ENABLE_OBJC_ARC: YES }
+  base: { SWIFT_VERSION: "5.0", CLANG_CXX_LANGUAGE_STANDARD: c++17, MARKETING_VERSION: "0.3", CURRENT_PROJECT_VERSION: "1", TARGETED_DEVICE_FAMILY: "2", SWIFT_OBJC_BRIDGING_HEADER: plugin/Bridging.h, GCC_OPTIMIZATION_LEVEL: "2", CLANG_ENABLE_OBJC_ARC: YES }
 targets:
   BotanicalGarden:
     type: application

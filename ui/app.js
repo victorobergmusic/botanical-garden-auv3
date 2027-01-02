@@ -10,6 +10,7 @@ const SCALES = ['minor pentatonic', 'major pentatonic', 'dorian', 'lydian', 'ope
 const VOICES = { 0: ['Piano', 'muted with felt'], 1: ['String', 'plucked harp'], 2: ['Kalimba', 'metal on wood'], 3: ['Flute', 'breath, long notes'], 5: ['Sine', 'one pure tone'], 6: ['Analog', '24 dB low-pass'], 7: ['Pad', 'analog, slow'], 8: ['Bowl', 'crystal, long ring'], 9: ['Claves', 'two wood sticks'], 10: ['Tingsha', 'small cymbals'], 11: ['Log drum', 'hollow and low'], 12: ['Rattle', 'seeds in a pod'], 4: ['Mixed', ''] };
 const KINDS = [0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12];
 const TYPES = ['Vine', 'Bamboo', 'Dandelion', 'Water lily', 'Fern', 'Moss', 'Orchid'];
+const MANNER = ['micro-loop', 'stutter', 'grains', 'freeze', 'tape', 'clicks', 'spectral'], OWN = 5;
 const HABIT = ['Micro-loop. Winds around the same cutting.', 'Stutter. One joint for every repeat.', 'Grains. Scatters the cutting on the wind.', 'Freeze. Floats and holds the note.', 'Tape. Unrolls the cutting backwards, or stops it.', 'Clicks. Crackle a few milliseconds long.', 'Spectral. The partials of the cutting open one by one.'];
 const PAGES = [['garden', 'Garden'], ['source', 'Source'], ['plants', 'Plants'], ['climate', 'Climate']];
 const pct = v => Math.round(v * 100) + '', clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -18,7 +19,7 @@ const el = (tag, props, ...kids) => { const n = document.createElement(tag); for
 
 /* ----- the plugin ----- */
 const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.garden, send = m => { if (native) native.postMessage(m); };
-const S = { seed: 338, auto: true, along: ALONE, sync: !ALONE, page: 'garden', night: false, trans: 0.16, mix: [0, 1, 2, 3], p: { tempo: 76, root: 2, scale: 0, voice: 4, rain: 0.5, register: 0.45, light: 0.45, nature: 0.35, wander: 0.4, direct: 0.32, cutting: 0.4, growth: 0.4, wind: 0.4, stream: 1, cycle: 0.15, sway: 0.25, mist: 0.4, echo: 0.3, autumn: 0.12, volume: 0.8, swing: 0.2, mix: 0.5, mistLast: 0, input: 1 } };
+const S = { seed: 338, auto: true, along: ALONE, sync: !ALONE, page: 'garden', night: false, trans: 0.16, mix: [0, 1, 2, 3], kinds: [0, 1, 2, 3, 4, 5, 6], own: [], p: { tempo: 76, root: 2, scale: 0, voice: 4, rain: 0.5, register: 0.45, light: 0.45, nature: 0.35, wander: 0.4, direct: 0.32, cutting: 0.4, growth: 0.4, wind: 0.4, stream: 1, cycle: 0.15, sway: 0.25, mist: 0.4, echo: 0.3, autumn: 0.12, volume: 0.8, swing: 0.2, mix: 0.5, mistLast: 0, input: 1 } };
 const live = { plants: [], heads: [], sel: null, playing: false, clk: 1, level: 0, hostTempo: 0, touches: new Map() };
 const garden = new Garden($('garden'));
 const setP = (name, value) => { S.p[name] = value; send({ k: 'param', name, value }); };
@@ -37,6 +38,8 @@ function receive(s, v, ui) {
   for (let i = 0; i < s.notes.length; i += 2) { const n = s.notes[i]; garden.note(NOTES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1), s.notes[i + 1], n); }
   live.level = Math.max(live.level * 0.8, s.level); live.clk = s.clk; live.heads = s.heads; live.playing = s.playing; if (s.tempo !== live.hostTempo) { live.hostTempo = s.tempo; paintSync(); }
   if (s.mixed && s.mixed.join() !== S.mix.join()) { S.mix = s.mixed; paintSource(); }
+  if (s.kinds && s.kinds.join() !== S.kinds.join()) { S.kinds = s.kinds; paintKinds(); }
+  if (s.own && s.own.join() !== S.own.join()) { S.own = s.own; paintSource(); paintKeys(); }
   if (s.plants) { live.plants = s.plants; if (live.sel && !s.plants.some(e => e.id === live.sel)) live.sel = null; paintPlants(); }
 }
 
@@ -119,6 +122,7 @@ cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
 
 /* ----- plants ----- */
+const kindBox = el('div', { class: 'kindbox' }), tableBox = el('div'); $('p-plants').append(tableBox, kindBox);
 const setE = (e, values) => { Object.assign(e, values); send({ k: 'set', id: e.id, values }); };
 const semiToV = s => (E.PITCHES.indexOf(s) + 0.5) / E.PITCHES.length;
 function pitchBox(e) { const o = el('output', {}, semiText(e.semi)), mv = d => { const i = clamp(E.PITCHES.indexOf(e.semi) - d, 0, E.PITCHES.length - 1); e.semi = E.PITCHES[i]; setE(e, { v: semiToV(e.semi) }); o.textContent = semiText(e.semi); }; return el('div', { class: 'pm' }, el('button', { onclick: () => mv(-1), 'aria-label': 'Lower' }, '-'), o, el('button', { onclick: () => mv(1), 'aria-label': 'Higher' }, '+')); }
@@ -154,13 +158,20 @@ function paintPlants(force) {
       el('div', {}, pitchBox(e)), slider(el('div'), { name: '', get: () => e.prob, set: v => setE(e, { prob: v }) }), slider(el('div'), { name: '', get: () => e.level, set: v => setE(e, { level: v }) }),
       el('div', {}, lenBox(e)), steps(e), el('button', { class: 'x', 'aria-label': 'Dig up', onclick: () => send({ k: 'remove', id: e.id }) }, '×'));
     if (!live.plants.length) t.append(el('div', { class: 'empty' }, 'Nothing grows here yet. Tap in the garden, or plant something here.'));
-    $('p-plants').replaceChildren(el('h2', {}, 'Plants'), el('div', { class: 'scroll' }, t), el('div', { class: 'bar', style: 'margin-top:14px' }, el('button', { class: 'b', disabled: live.plants.length >= E.MAX_PLANTS, onclick: () => send({ k: 'add', u: 0.1 + Math.random() * 0.6, v: 0.5, type: null }) }, 'Plant'), el('button', { class: 'b', onclick: () => send({ k: 'clear' }) }, 'Clear the garden')));
+    tableBox.replaceChildren(el('h2', {}, 'Plants'), el('div', { class: 'scroll' }, t), el('div', { class: 'bar', style: 'margin-top:14px' }, el('button', { class: 'b', disabled: live.plants.length >= E.MAX_PLANTS, onclick: () => send({ k: 'add', u: 0.1 + Math.random() * 0.6, v: 0.5, type: null }) }, 'Plant'), el('button', { class: 'b', onclick: () => send({ k: 'clear' }) }, 'Clear the garden')));
   }
 }
 
+/* ----- which plants may grow ----- */
+function paintKinds() {
+  const all = TYPES.map((_, i) => i), set = k => { S.kinds = k; send({ k: 'kinds', kinds: k }); paintKinds(); }, many = S.kinds.length;
+  const row = i => { const on = S.kinds.includes(i); return el('div', { class: 'vrow' + (on && many === 1 ? ' on' : '') }, el('button', { class: 'tick', role: 'checkbox', 'aria-checked': on, 'aria-label': `${TYPES[i]} may grow`, onclick: () => { if (on && many === 1) return toast('One kind of plant has to stay.'); set(on ? S.kinds.filter(k => k !== i) : [...S.kinds, i].sort()); } }, on ? '[x]' : '[ ]'), el('button', { 'aria-label': `Only ${TYPES[i]}`, onclick: () => set([i]) }, el('b', {}, TYPES[i]), MANNER[i])); };
+  kindBox.replaceChildren(el('div', { class: 'khead' }, el('h2', {}, 'What may grow'), el('button', { class: 'b', disabled: many === 7, onclick: () => set(all) }, 'All')), el('div', { class: 'kinds' }, ...all.map(row)), el('p', { class: 'habit' }, 'Self-seeding and your taps choose among the ticked plants. Tap a name for only that one. Plants you have placed or changed yourself stay.'));
+}
+
 /* ----- source ----- */
-const voiceBox = el('div', { class: 'voices' }), rootBox = el('div', { class: 'pick' }), scaleBox = el('div', { class: 'pick' }), keyBox = el('div', { class: 'keys' }), joinBox = el('div');
-$('p-source').append(el('div', {}, el('h2', {}, 'Source'), ...(ALONE ? [] : [pSlider('input', null, true)]), joinBox, voiceBox), el('div', {}, rootBox, scaleBox, el('div', { class: 'grid2' }, ...['rain', 'wander', 'nature', 'register', 'light', 'direct', 'tempo', 'swing'].map(n => pSlider(n, null, true))), ALONE ? el('button', { id: 'sync', class: 'b', onclick: () => { S.sync = !S.sync; send({ k: 'param', name: 'sync', value: S.sync ? 1 : 0 }); paintSync(); } }, 'Host tempo') : null, el('p', { class: 'habit', id: 'host' })), keyBox);
+const voiceBox = el('div', { class: 'voices' }), rootBox = el('div', { class: 'pick' }), scaleBox = el('div', { class: 'pick' }), ownBox = el('div', { class: 'own' }), keyBox = el('div', { class: 'keys' }), joinBox = el('div');
+$('p-source').append(el('div', {}, el('h2', {}, 'Source'), ...(ALONE ? [] : [pSlider('input', null, true)]), joinBox, voiceBox), el('div', {}, rootBox, scaleBox, ownBox, el('div', { class: 'grid2' }, ...['rain', 'wander', 'nature', 'register', 'light', 'direct', 'tempo', 'swing'].map(n => pSlider(n, null, true))), ALONE ? el('button', { id: 'sync', class: 'b', onclick: () => { S.sync = !S.sync; send({ k: 'param', name: 'sync', value: S.sync ? 1 : 0 }); paintSync(); } }, 'Host tempo') : null, el('p', { class: 'habit', id: 'host' })), keyBox);
 paintSync();
 function paintSource() {
   joinBox.replaceChildren(el('button', { class: 'b wide', 'aria-pressed': S.along, onclick: along }, ALONE ? 'Ensemble plays' : 'Ensemble joins'), el('p', { class: 'habit' }, ALONE ? (S.along ? 'The garden plays these instruments by itself. MIDI and the keys below play them too.' : 'The ensemble rests. Only MIDI and the keys below play these instruments.') : S.along ? 'The garden plays its own instruments together with your sound.' : 'Your sound flows into the stream. The instruments below only sound from the keys or MIDI.'));
@@ -168,11 +179,19 @@ function paintSource() {
   const row = (v, a, b) => { const on = S.mix.includes(v), sel = S.p.voice === v; return el('div', { class: 'vrow' + (sel ? ' on' : '') }, el('button', { class: 'tick', role: 'checkbox', 'aria-checked': on, 'aria-label': `${a} in Mixed`, onclick: () => { S.mix = on ? S.mix.filter(k => k !== v) : [...S.mix, v].sort((x, y) => x - y); if (S.p.voice !== 4) setP('voice', 4); send({ k: 'use', mixed: S.mix }); paintSource(); } }, on ? '[x]' : '[ ]'), el('button', { 'aria-pressed': sel, onclick: alone(v) }, el('b', {}, a), b)); };
   voiceBox.replaceChildren(el('div', { class: 'vrow all' + (S.p.voice === 4 ? ' on' : '') }, el('button', { 'aria-pressed': S.p.voice === 4, onclick: alone(4) }, el('b', {}, 'Mixed'), n ? `${n} of ${KINDS.length} play together` : 'none ticked')), el('div', { class: 'vlist' }, ...KINDS.map(k => row(k, ...VOICES[k]))));
   rootBox.replaceChildren(...NOTES.map((t, i) => el('button', { class: S.p.root === i ? 'on' : '', onclick: () => { setP('root', i); paintSource(); paintKeys(); } }, t)));
-  scaleBox.replaceChildren(...SCALES.map((t, i) => el('button', { class: S.p.scale === i ? 'on' : '', onclick: () => { setP('scale', i); paintSource(); paintKeys(); } }, t)));
+  scaleBox.replaceChildren(...SCALES.map((t, i) => el('button', { class: S.p.scale === i ? 'on' : '', onclick: () => { setP('scale', i); paintSource(); paintKeys(); } }, t)), el('button', { class: S.p.scale === OWN ? 'on' : '', onclick: () => { if (!S.own.length) setOwn(E.SCALES[S.p.scale] || E.SCALES[0]); setP('scale', OWN); paintSource(); paintKeys(); } }, 'your own'));
+  paintOwn();
 }
-function paintKeys() { const sc = E.SCALES[S.p.scale]; keyBox.replaceChildren(...Array.from({ length: 15 }, (_, d) => { const k = el('button', { class: d % sc.length === 0 ? 'root' : '' }, NOTES[(S.p.root + sc[d % sc.length]) % 12]); k.deg = d; return k; })); }
+// Your own scale: the twelve notes from the key and up. It is kept as steps above the key, so that it follows when the key changes.
+const setOwn = notes => { S.own = [...notes]; send({ k: 'own', own: S.own }); };
+function paintOwn() {
+  ownBox.hidden = S.p.scale !== OWN; if (ownBox.hidden) return;
+  ownBox.replaceChildren(el('div', { class: 'twelve' }, ...NOTES.map((_, i) => { const on = i === 0 || S.own.includes(i), t = NOTES[(S.p.root + i) % 12]; return el('button', { class: (on ? 'on' : '') + (i ? '' : ' root'), 'aria-pressed': on, 'aria-label': `${t} in the scale`, onclick: () => { if (!i) return toast(`${t} is the key, so it is always in the scale. Choose another key above.`); setOwn(on ? S.own.filter(k => k !== i) : [...new Set([0, ...S.own, i])].sort((a, b) => a - b)); paintOwn(); paintKeys(); } }, t); })), el('p', { class: 'habit' }, `Tap the notes you want. ${S.own.length || 1} of 12 are in, counted from ${NOTES[S.p.root]}. New seed keeps your scale and its key.`));
+}
+const scaleNow = () => S.p.scale === OWN ? (S.own.length ? S.own : E.SCALES[0]) : E.SCALES[S.p.scale];
+function paintKeys() { const sc = scaleNow(), count = Math.min(15, sc.length * 3); keyBox.style.setProperty('--n', count); keyBox.style.setProperty('--m', Math.min(8, count)); keyBox.replaceChildren(...Array.from({ length: count }, (_, d) => { const k = el('button', { class: d % sc.length === 0 ? 'root' : '' }, NOTES[(S.p.root + sc[d % sc.length]) % 12]); k.deg = d; return k; })); }
 const held = new Map();
-const strike = async (e, first) => { const k = document.elementFromPoint(e.clientX, e.clientY), b = k && k.closest('.keys button'), old = held.get(e.pointerId); if (b === old && !first) return; if (old) old.classList.remove('hit'); held.set(e.pointerId, b); if (!b) return; b.classList.add('hit'); send({ k: 'note', deg: b.deg, vel: 0.6 + 0.35 * clamp((e.clientY - b.getBoundingClientRect().top) / b.offsetHeight, 0, 1) }); };
+const strike = async (e, first) => { const k = document.elementFromPoint(e.clientX, e.clientY), b = k && k.closest('.keys button'), old = held.get(e.pointerId); if (b === old && !first) return; if (old) old.classList.remove('hit'); held.set(e.pointerId, b); if (!b) return; b.classList.add('hit'); const sc = scaleNow(), at = S.p.scale === OWN ? { midi: 48 + S.p.root + Math.round(S.p.register * 2) * 12 + Math.floor(b.deg / sc.length) * 12 + sc[b.deg % sc.length] } : { deg: b.deg }; send({ k: 'note', ...at, vel: 0.6 + 0.35 * clamp((e.clientY - b.getBoundingClientRect().top) / b.offsetHeight, 0, 1) }); };
 keyBox.addEventListener('pointerdown', e => { keyBox.setPointerCapture(e.pointerId); strike(e, true); }); keyBox.addEventListener('pointermove', e => { if (held.has(e.pointerId)) strike(e); });
 ['pointerup', 'pointercancel'].forEach(t => keyBox.addEventListener(t, e => { const b = held.get(e.pointerId); if (b) b.classList.remove('hit'); held.delete(e.pointerId); }));
 
@@ -184,7 +203,7 @@ $('p-climate').append(el('h2', {}, 'Climate'), el('div', { class: 'meter', 'aria
 /* ----- messages and help ----- */
 let toastT; function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4500); }
 $('help').onclick = () => { $('info').replaceChildren(el('h2', {}, 'How to tend the garden'), el('p', {}, (ALONE ? 'What the ensemble and you play' : 'What plays above this effect') + ' flows into the stream, drifts to the right and is gone after eight seconds. Every leaf is a note. The plants drink whatever drifts past their roots, and ' + (ALONE ? 'answer with new music made from it.' : 'they are what you hear when the sound is wet.')),
-  el('dl', {}, ...[['Tap', 'in the garden to plant. The root drinks the sound at that spot: further right is older sound. In the stream the pitch is unchanged, above it the plant sounds higher and below it lower, in four even steps each way.'], ['Drag', 'a plant to a new place and it drinks new sound.'], ['Hold', 'a finger in the water and move it: you play the stream directly.'], ALONE ? ['Ensemble', 'the garden plays by itself. Switch it off to play everything yourself. MIDI notes sent to this instrument always sound, with the instruments chosen on the Source page.'] : ['Dry / wet', 'from only your sound to only the garden.'], ['Self-seeding', 'the garden plants and digs up by itself. Whatever you touch is left alone.'], ...(ALONE ? [['Rain', 'how many notes the ensemble plays.'], ['Host tempo', 'on the Source page: follow the tempo of the host. Without it, every seed has a tempo of its own.']] : [['Ensemble joins', "on the Source page: the garden's own instruments play too. MIDI notes sent to this effect play them as well."]]), ['Stream', 'the speed of time. Try slowing it down in the middle of a piece.'], ['Cycle', 'what you hear flows back and is drunk again.'], ['Tempo', 'comes from the host.']].flatMap(([x, y]) => [el('dt', {}, x), el('dd', {}, y)])), el('button', { class: 'b', onclick: () => $('info').close() }, 'Close')); $('info').showModal(); };
+  el('dl', {}, ...[['Tap', 'in the garden to plant. The root drinks the sound at that spot: further right is older sound. In the stream the pitch is unchanged, above it the plant sounds higher and below it lower, in four even steps each way.'], ['Drag', 'a plant to a new place and it drinks new sound.'], ['Hold', 'a finger in the water and move it: you play the stream directly.'], ALONE ? ['Ensemble', 'the garden plays by itself. Switch it off to play everything yourself. MIDI notes sent to this instrument always sound, with the instruments chosen on the Source page.'] : ['Dry / wet', 'from only your sound to only the garden.'], ['Self-seeding', 'the garden plants and digs up by itself. Whatever you touch is left alone.'], ...(ALONE ? [['Rain', 'how many notes the ensemble plays.'], ['Host tempo', 'on the Source page: follow the tempo of the host. Without it, every seed has a tempo of its own.']] : [['Ensemble joins', "on the Source page: the garden's own instruments play too. MIDI notes sent to this effect play them as well."]]), ['What may grow', 'on the Plants page: choose which plants the garden and your taps may plant.'], ['Your own scale', 'on the Source page: choose its notes. It is used by the ensemble and the keys. MIDI plays whatever you play.'], ['Stream', 'the speed of time. Try slowing it down in the middle of a piece.'], ['Cycle', 'what you hear flows back and is drunk again.'], ['Tempo', 'comes from the host.']].flatMap(([x, y]) => [el('dt', {}, x), el('dd', {}, y)])), el('button', { class: 'b', onclick: () => $('info').close() }, 'Close')); $('info').showModal(); };
 
 /* ----- drawing ----- */
 function stage() { const m = $('main').getBoundingClientRect(), small = innerWidth < 700, ins = $('insp').hidden || S.page !== 'garden' ? 0 : 292; garden.setStage({ top: m.top, bottom: innerHeight - m.bottom + (small && ins ? m.height * 0.62 : 0), right: small ? 0 : ins }); }
@@ -200,6 +219,6 @@ function frame(now) {
 window.receive = receive; window.garden = { S, live, view: garden, send, setP };
 (async () => {
   try { await Promise.race([Promise.all([document.fonts.load('33px "Departure Mono"', 'A≈█♣│'), document.fonts.load('14px "Spline Mono"')]), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
-  size(); look(); paintTop(); paintSource(); paintKeys(); paintMist(); go('garden'); requestAnimationFrame(frame); send({ k: 'ready' });
+  size(); look(); paintTop(); paintSource(); paintKeys(); paintMist(); paintKinds(); go('garden'); requestAnimationFrame(frame); send({ k: 'ready' });
 })();
 })();

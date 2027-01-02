@@ -57,6 +57,9 @@ public:
   double p[ParamCount];
   bool playing = false, autoSeed = true, along = false;      // along: the ensemble plays together with the live sound
   bool rests = false;                                        // without live sound: the ensemble is quiet, and only notes sent here sound
+  int kinds = 127;                                           // a bit for every plant that may grow by itself, or where a finger taps
+  void allow(int bits);                                      // none counts as all. Wild plants that no longer may grow here leave
+  void ownScale(int bits);                                   // scale 5: a bit for every semitone above the key, which itself is always in
   int mode = 0;                                              // 0: the ensemble. 2: live sound from the host
 
   // in may be null. in and out may be the same buffers.
@@ -116,7 +119,7 @@ private:
   std::vector<Voice> voices; std::vector<Extra> extras; Ping pings[10]; Fauna fauna[12]; Sine sines[48]; Grain grains[56]; std::vector<Queued> queue; int nQueue = 0; Touch touches[12]; int nTouches = 0;
   int high[32], low[32], nHigh = 0, nLow = 0;
   struct { int left = 0, deg = 0, dir = 1, gap = 2; } walk;
-  MotifNote motif[8]; int nMotif = 0; const int* prog; const int* prog2; int nextId = 1;
+  int own[12]{ 0, 3, 5, 7, 10 }, nOwn = 5; MotifNote motif[8]; int nMotif = 0; const int* prog; const int* prog2; int nextId = 1;
   float back[BLOCK], fl[BLOCK], fr[BLOCK], src[BLOCK], dl[BLOCK], dr[BLOCK], gl[BLOCK], gr[BLOCK];
   double sm[ParamCount];
   double clk = 1, clkPhase = 0, dip = 1, dipUntil = 0; struct { double l = 0, r = 0, pl = 0, pr = 0, fl = 0, fr = 0, gl = 0, gr = 0; } dec;

@@ -66,6 +66,13 @@ final class PluginTests: XCTestCase {
         let x = try listen(u, seconds: 30), peak = x.map(abs).max()!; XCTAssertFalse(x.contains { !$0.isFinite }); XCTAssertGreaterThan(rms(x[(8 * 48000)...]), 0.01); XCTAssertLessThanOrEqual(peak, 1)
         let plants = (u.auAudioUnit.fullState?["botanical-garden"] as? [String: Any])?["plants"] as? [Any]; XCTAssertGreaterThan(plants?.count ?? 0, 1); print("GARDEN instrument: rms \(rms(x[(8 * 48000)...])), peak \(peak), \(plants?.count ?? 0) plants")
     }
+    /// Which plants may grow, and your own scale, are kept in a session. One saved before they existed still opens.
+    func testPlantsAndScaleAreSaved() throws {
+        let u = try load(instrument); try value(u, "scale").value = 5; var s = try XCTUnwrap(u.auAudioUnit.fullState), g = try XCTUnwrap(s["botanical-garden"] as? [String: Any]), v = try XCTUnwrap(g["values"] as? [String: Any]); XCTAssertEqual((v["kinds"] as? NSNumber)?.intValue, 127); XCTAssertEqual((v["own"] as? NSNumber)?.intValue, 0); XCTAssertEqual((v["scale"] as? NSNumber)?.intValue, 5)
+        v["kinds"] = 64; v["own"] = 0x0C3; g["values"] = v; s["botanical-garden"] = g; let w = try load(instrument); w.auAudioUnit.fullState = s; let x = try listen(w, seconds: 25); XCTAssertGreaterThan(rms(x[(8 * 48000)...]), 0.003)
+        let after = try XCTUnwrap(w.auAudioUnit.fullState?["botanical-garden"] as? [String: Any]), vs = try XCTUnwrap(after["values"] as? [String: Any]), kinds = (after["plants"] as? [[String: Any]] ?? []).compactMap { ($0["type"] as? NSNumber)?.intValue }; XCTAssertEqual((vs["kinds"] as? NSNumber)?.intValue, 64); XCTAssertEqual((vs["own"] as? NSNumber)?.intValue, 0x0C3); XCTAssertFalse(kinds.isEmpty); XCTAssertTrue(kinds.allSatisfy { $0 == 6 }); print("GARDEN only orchids: \(kinds)")
+        v["kinds"] = nil; v["own"] = nil; g["values"] = v; s["botanical-garden"] = g; let old = try load(instrument); old.auAudioUnit.fullState = s; let o = (old.auAudioUnit.fullState?["botanical-garden"] as? [String: Any])?["values"] as? [String: Any]; XCTAssertEqual((o?["kinds"] as? NSNumber)?.intValue, 127)
+    }
     /// Both start with the climate that belongs to seed 338, and only the instrument can leave the tempo of the host.
     func testItStartsLikeTheWebVersion() throws {
         for w in [what, instrument] { let u = try load(w); XCTAssertEqual(try value(u, "seed").value, 338); for (k, x) in ["tempo": 57, "root": 1, "mist": 0.54, "cycle": 0.31, "growth": 0.58, "nature": 0.58] as [String: Float] { XCTAssertEqual(try value(u, k).value, x, accuracy: 1e-4, k) } }

@@ -31,7 +31,7 @@ static NSString *const GardenKey = @"botanical-garden";
 }
 
 - (void)buildParameters {
-  NSArray *keys = @[@"C", @"C#", @"D", @"D#", @"E", @"F", @"F#", @"G", @"G#", @"A", @"A#", @"B"], *scales = @[@"Minor pentatonic", @"Major pentatonic", @"Dorian", @"Lydian", @"Open"];
+  NSArray *keys = @[@"C", @"C#", @"D", @"D#", @"E", @"F", @"F#", @"G", @"G#", @"A", @"A#", @"B"], *scales = @[@"Minor pentatonic", @"Major pentatonic", @"Dorian", @"Lydian", @"Open", @"Your own"];
   NSArray *voices = @[@"Piano", @"String", @"Kalimba", @"Flute", @"Mixed", @"Sine", @"Analog", @"Pad", @"Bowl", @"Claves", @"Tingsha", @"Log drum", @"Rattle"];
   const AudioUnitParameterOptions rw = kAudioUnitParameterFlag_IsReadable | kAudioUnitParameterFlag_IsWritable; NSMutableArray *all = [NSMutableArray array];
   auto add = [&](NSString *k, NSString *n, AUParameterAddress a, double lo, double hi, AudioUnitParameterUnit u, NSArray *names, double def) { AUParameter *p = [AUParameterTree createParameterWithIdentifier:k name:n address:a min:lo max:hi unit:u unitName:nil flags:rw valueStrings:names dependentParameters:nil]; p.value = def; [all addObject:p]; };
@@ -110,7 +110,9 @@ static NSString *const GardenKey = @"botanical-garden";
   std::string s; s.reserve(4096); char t[48]; auto num = [&](double x) { snprintf(t, sizeof t, "%.4g", std::isfinite(x) ? x : 0.0); s += t; };
   auto list = [&](const char *name, int c, auto at) { s += '"'; s += name; s += "\":["; for (int i = 0; i < c; i++) { if (i) s += ','; num(at(i)); } s += "],"; }; auto one = [&](const char *name, double x) { s += '"'; s += name; s += "\":"; num(x); s += ','; };
   s += '{'; list("env", q.nEnv * 2, [&](int i) { return (double)q.env[i]; }); list("notes", q.nNote * 2, [&](int i) { return (double)q.note[i]; }); list("hits", q.nHit * 2, [&](int i) { return i & 1 ? (double)q.hit[i / 2] : (double)q.hitId[i / 2]; }); list("heads", n, [&](int i) { return (double)p[i].head; });
-  const int m = (int)k.value[MixedParam].load(); int ks[13], c = 0; for (int i = 0; i < 13; i++) if (m >> i & 1) ks[c++] = i; list("mixed", c, [&](int i) { return (double)ks[i]; }); one("level", q.level); one("clk", q.clk); one("tempo", q.tempo); snprintf(t, sizeof t, "\"rate\":%.0f,", q.rate); s += t;
+  const int m = (int)k.value[MixedParam].load(); int ks[13], c = 0; for (int i = 0; i < 13; i++) if (m >> i & 1) ks[c++] = i; list("mixed", c, [&](int i) { return (double)ks[i]; });
+  auto ticks = [&](const char *name, int which, int count) { const int b = (int)k.value[which].load(); int is[12], l = 0; for (int i = 0; i < count; i++) if (b >> i & 1) is[l++] = i; list(name, l, [&](int i) { return (double)is[i]; }); }; ticks("kinds", KindsParam, 7); ticks("own", OwnParam, 12);
+  one("level", q.level); one("clk", q.clk); one("tempo", q.tempo); snprintf(t, sizeof t, "\"rate\":%.0f,", q.rate); s += t;
   if (q.fresh) {
     s += "\"plants\":["; auto yes = [&](const char *name, bool x) { s += '"'; s += name; s += x ? "\":true," : "\":false,"; };
     for (int i = 0; i < n; i++) { const PlantState &e = p[i]; if (i) s += ','; s += '{'; snprintf(t, sizeof t, "\"id\":%d,", e.id); s += t; one("u", e.u); one("v", e.v); one("type", e.type); one("size", e.size); one("level", e.level); one("prob", e.prob); one("renew", e.renew); one("pan", e.pan); one("grow", e.grow); one("len16", e.len16); one("semi", e.semi); yes("held", e.held); yes("mute", e.mute); yes("wait", e.wait); list("pat", 16, [&](int j) { return (double)e.pat[j]; }); list("wave", 24, [&](int j) { return (double)e.wave[j]; }); s.back() = '}'; }
@@ -125,9 +127,12 @@ static NSString *const GardenKey = @"botanical-garden";
   if ([k isEqual:@"add"]) { c.x = x(@"u", 0.01, 0.99, 0.2); c.y = x(@"v", 0, 0.999, 0.5); c.a = (int)x(@"type", -1, 6, -1); }
   else if ([k isEqual:@"remove"]) c.kind = Command::Remove; else if ([k isEqual:@"clear"]) c.kind = Command::Clear; else if ([k isEqual:@"capture"]) c.kind = Command::Capture; else if ([k isEqual:@"shuffle"]) c.kind = Command::Shuffle; else if ([k isEqual:@"free"]) c.kind = Command::Free;
   else if ([k isEqual:@"touch"]) { c.kind = Command::Touch; c.a = (int)x(@"tid", -1e9, 1e9, 0); c.on = x(@"on", 0, 1, 0) > 0.5; c.x = x(@"u", 0.001, 0.99, 0.2); c.y = x(@"v", 0, 0.999, 0.5); }
-  else if ([k isEqual:@"note"]) { c.kind = Command::Degree; c.x = x(@"deg", 0, 40, 0); c.y = x(@"vel", 0, 1, 0.8); }
+  else if ([k isEqual:@"note"]) { const bool midi = m[@"midi"] != nil; c.kind = midi ? Command::Note : Command::Degree; c.x = midi ? x(@"midi", 0, 127, 60) : x(@"deg", 0, 40, 0); c.y = x(@"vel", 0, 1, 0.8); }
   else if ([k isEqual:@"seed"]) { [self plantSeed:(NSInteger)x(@"seed", 1, 9999, 1)]; return; }
-  else if ([k isEqual:@"use"]) { NSArray *a = m[@"mixed"]; int bits = 0; if ([a isKindOfClass:NSArray.class]) for (NSNumber *y in a) if ([y isKindOfClass:NSNumber.class] && y.intValue >= 0 && y.intValue < 13 && y.intValue != 4) bits |= 1 << y.intValue; _kernel->value[MixedParam] = bits; return; }
+  else if ([k isEqual:@"use"] || [k isEqual:@"kinds"] || [k isEqual:@"own"]) {                                                       // ticked: instruments in Mixed, plants that may grow, notes in your own scale
+    auto bits = [&](NSString *key, int n) { int b = 0; NSArray *a = m[key]; if ([a isKindOfClass:NSArray.class]) for (NSNumber *y in a) if ([y isKindOfClass:NSNumber.class] && y.intValue >= 0 && y.intValue < n) b |= 1 << y.intValue; return b; };
+    if ([k isEqual:@"use"]) _kernel->value[MixedParam] = bits(@"mixed", 13) & 0x1FEF; else if ([k isEqual:@"own"]) _kernel->value[OwnParam] = bits(@"own", 12) | 1; else { const int b = bits(@"kinds", 7); _kernel->value[KindsParam] = b ? b : 127; } return;
+  }
   else if ([k isEqual:@"set"] && vs) {
     c.kind = Command::Set; struct F { NSString *n; Field f; double lo, hi; double *to; } fs[] = { { @"u", HasU, 0.01, 0.99, &c.p.u }, { @"v", HasV, 0, 0.999, &c.p.v }, { @"size", HasSize, 0, 1, &c.p.size }, { @"level", HasLevel, 0, 1, &c.p.level }, { @"prob", HasProb, 0, 1, &c.p.prob }, { @"renew", HasRenew, 0, 1, &c.p.renew }, { @"pan", HasPan, 0, 1, &c.p.pan } };
     for (auto &f : fs) if (vs[f.n]) { *f.to = from(vs, f.n, f.lo, f.hi, f.lo); c.has |= f.f; }
@@ -140,18 +145,20 @@ static NSString *const GardenKey = @"botanical-garden";
 - (void)removePlant:(NSInteger)i { Command c{ Command::Remove }; c.p.id = (int)i; _kernel->send(c); }
 - (void)clearPlants { _kernel->send(Command{ Command::Clear }); }
 - (void)plantSeed:(NSInteger)seed {
-  double v[ParamCount]; for (int i = 0; i < ParamCount; i++) v[i] = _kernel->value[i]; seedling((int)seed, v); if (v[VoiceKind] != 4 && !((int)_kernel->value[MixedParam].load() >> (int)v[VoiceKind] & 1)) v[VoiceKind] = 4;
+  double v[ParamCount]; for (int i = 0; i < ParamCount; i++) v[i] = _kernel->value[i]; const double key = v[Root], scale = v[Scale]; seedling((int)seed, v); if (scale > 4.5) { v[Root] = key; v[Scale] = scale; }       // your own scale stays, in its key
+   if (v[VoiceKind] != 4 && !((int)_kernel->value[MixedParam].load() >> (int)v[VoiceKind] & 1)) v[VoiceKind] = 4;
   for (int i = 0; i < ParamCount; i++) [_tree parameterWithAddress:i].value = (AUValue)v[i]; [_tree parameterWithAddress:SeedParam].value = seed; [self clearPlants];
 }
 
 - (NSDictionary<NSString *, id> *)fullState {
-  NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary:[super fullState] ?: @{}], *v = [NSMutableDictionary dictionary]; for (AUParameter *p in _tree.allParameters) v[p.identifier] = @(p.value); v[@"mixed"] = @(_kernel->value[MixedParam].load());
+  NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary:[super fullState] ?: @{}], *v = [NSMutableDictionary dictionary]; for (AUParameter *p in _tree.allParameters) v[p.identifier] = @(p.value); v[@"mixed"] = @(_kernel->value[MixedParam].load()); v[@"kinds"] = @(_kernel->value[KindsParam].load()); v[@"own"] = @(_kernel->value[OwnParam].load());
   d[GardenKey] = @{ @"version": @1, @"values": v, @"plants": [self plants] }; return d;
 }
 - (void)setFullState:(NSDictionary<NSString *, id> *)d {
   [super setFullState:d]; NSDictionary *g = d[GardenKey]; if (![g isKindOfClass:NSDictionary.class]) return; NSDictionary *v = g[@"values"]; NSArray *a = g[@"plants"];
   if ([v isKindOfClass:NSDictionary.class]) for (AUParameter *p in _tree.allParameters) { NSNumber *x = v[p.identifier]; if ([x isKindOfClass:NSNumber.class]) p.value = x.floatValue; }
   if ([v isKindOfClass:NSDictionary.class] && [v[@"mixed"] isKindOfClass:NSNumber.class]) { const int b = [v[@"mixed"] intValue]; _kernel->value[MixedParam] = b & 0x1FEF; }
+  if ([v isKindOfClass:NSDictionary.class]) { NSNumber *c = v[@"kinds"], *o = v[@"own"]; const int b = [c isKindOfClass:NSNumber.class] ? c.intValue & 127 : 127, w = [o isKindOfClass:NSNumber.class] ? o.intValue & 4095 : 0; _kernel->value[KindsParam] = b ? b : 127; _kernel->value[OwnParam] = w; }      // a session from before has neither
   if (![a isKindOfClass:NSArray.class]) return; PlantState s[MAX_PLANTS]{}; int n = 0;
   for (NSDictionary *q in a) {
     if (n == MAX_PLANTS || ![q isKindOfClass:NSDictionary.class]) continue; auto x = [&](NSString *key, double lo, double hi) { NSNumber *y = q[key]; const double z = [y isKindOfClass:NSNumber.class] ? y.doubleValue : lo; return z < lo ? lo : z > hi ? hi : z; };

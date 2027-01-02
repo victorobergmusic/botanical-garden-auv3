@@ -14,7 +14,7 @@ static const int HAND[8] = { 24, 19, 12, 7, 0, -5, -12, -24 };              // a
 static const double CLOCKS[9] = { 1.0 / 8, 1.0 / 6, 1.0 / 4, 1.0 / 3, 3.0 / 8, 1.0 / 2, 2.0 / 3, 3.0 / 4, 1 };
 
 const ParamInfo PARAMS[ParamCount] = {
-  { "tempo", "Tempo", 40, 160, 76 }, { "root", "Key", 0, 11, 2 }, { "scale", "Scale", 0, 4, 0 }, { "voice", "Instrument", 0, 12, 4 },
+  { "tempo", "Tempo", 40, 160, 76 }, { "root", "Key", 0, 11, 2 }, { "scale", "Scale", 0, 5, 0 }, { "voice", "Instrument", 0, 12, 4 },
   { "rain", "Rain", 0, 1, 0.5 }, { "register", "Register", 0, 1, 0.45 }, { "light", "Light", 0, 1, 0.45 }, { "nature", "Nature", 0, 1, 0.35 }, { "wander", "Wander", 0, 1, 0.4 }, { "direct", "Source level", 0, 1, 0.32 },
   { "cutting", "Cutting", 0, 1, 0.4 }, { "growth", "Growth", 0, 1, 0.4 }, { "wind", "Wind", 0, 1, 0.4 }, { "stream", "Stream", 0, 1, 1 }, { "cycle", "Cycle", 0, 1, 0.15 }, { "sway", "Sway", 0, 1, 0.25 }, { "mist", "Mist", 0, 1, 0.4 },
   { "echo", "Echo", 0, 1, 0.3 }, { "autumn", "Autumn", 0, 1, 0.12 }, { "volume", "Volume", 0, 1, 0.8 }, { "swing", "Swing", 0, 1, 0.2 }, { "mix", "Dry / wet", 0, 1, 0.5 }, { "mistLast", "Mist last", 0, 1, 0 }, { "input", "Input", 0, 4, 1 },
@@ -169,8 +169,16 @@ void Engine::reseed(int seed) {
 }
 void Engine::setPlaying(bool on) { playing = on; if (on) nextStep = (double)pos; else nQueue = 0; }
 double Engine::degToMidi(double d) const {
+  if (p[Scale] > 4.5) {                                      // a scale of few notes is pulled together, so that the melody keeps its range
+    const int n = nOwn, k = (int)(n < 5 ? jsround(d * n / 5) : d), oct = (int)std::floor((double)k / n);
+    return 48 + p[Root] + jsround(p[Register] * 2) * 12 + oct * 12 + own[((k % n) + n) % n];
+  }
   const int s = (int)clamp(p[Scale], 0, 4), n = SCALE_LEN[s], deg = (int)d, oct = (int)std::floor((double)deg / n), i = ((deg % n) + n) % n;
   return 48 + p[Root] + jsround(p[Register] * 2) * 12 + oct * 12 + SCALES[s][i];
+}
+void Engine::ownScale(int bits) { nOwn = 0; for (int i = 0; i < 12; i++) if (i == 0 || (bits >> i & 1)) own[nOwn++] = i; }
+void Engine::allow(int bits) {
+  kinds = bits & 127 ? bits & 127 : 127; for (int i = nPlants - 1; i >= 0; i--) if (!plants[i].held && !(kinds >> plants[i].type & 1)) removePlant(plants[i].id);
 }
 void Engine::players(const int* kinds, int n) {
   nHigh = nLow = 0;
@@ -248,8 +256,8 @@ void Engine::onBar() {
   if (a > 0.3 && a < 0.86 && r() < 0.16) { dip = r() < 0.6 ? 0.5 : 0.75; dipUntil = pos + stepLen() * (r() < 0.5 ? 4 : 8); }
 }
 double Engine::pickV() { static const int X[9] = { 0, 2, 2, 3, 4, 4, 4, 6, 6 }; return (X[(int)std::floor(rnd() * 9)] + 0.5) / 9; }
-int Engine::pickType() { static const int T[10] = { 0, 0, 1, 2, 2, 3, 4, 5, 6, 6 }; int k = 0; for (int i = 0; i < 4; i++) { k = pick(T, rnd()); bool has = false; for (int j = 0; j < nPlants; j++) has |= plants[j].type == k; if (!has) break; } return k; }
-int Engine::pickLand() { int k; do k = pickType(); while (k == 3); return k; }
+int Engine::pickType() { static const int A[10] = { 0, 0, 1, 2, 2, 3, 4, 5, 6, 6 }; int T[10], n = 0, k = 0; for (int t : A) if (kinds >> t & 1) T[n++] = t; for (int i = 0; i < 4; i++) { k = T[(int)std::floor(rnd() * n)]; bool has = false; for (int j = 0; j < nPlants; j++) has |= plants[j].type == k; if (!has) break; } return k; }
+int Engine::pickLand() { if (kinds == 8) return 3; int k; do k = pickType(); while (k == 3); return k; }
 // The host's position in quarter notes, at the start of the block that comes next. Steps are sixteenths, and every other
 // one is late by the swing. Chords repeat after 128 steps, so that is how far a step number has to agree.
 void Engine::follow(double q) {
