@@ -7,7 +7,7 @@
 #include <memory>
 #include <os/lock.h>
 
-enum : int { SeedParam = garden::ParamCount, AutoParam, AlongParam, TreeParamCount, MixedParam = TreeParamCount, KernelParamCount };   // MixedParam: a bit for every instrument that plays in Mixed
+enum : int { SeedParam = garden::ParamCount, AutoParam, AlongParam, SyncParam, TreeParamCount, MixedParam = TreeParamCount, KernelParamCount };   // MixedParam: a bit for every instrument that plays in Mixed
 
 struct PlantState { int id, type, len16; double u, v, size, level, prob, renew, pan, grow; bool held, mute, wait; uint8_t pat[16]; int semi, head; float wave[24]; };
 enum Field : unsigned { HasU = 1, HasV = 2, HasType = 4, HasSize = 8, HasLevel = 16, HasProb = 32, HasRenew = 64, HasPan = 128, HasMute = 256, HasLen = 512, HasPat = 1024 };
@@ -23,7 +23,10 @@ struct Kernel {
   std::atomic<bool> bypass{ false };
   const bool instrument;                          // no sound comes in, and the ensemble plays by itself unless it is told to rest
 
-  explicit Kernel(bool i) : instrument(i) { for (int k = 0; k < garden::ParamCount; k++) value[k] = (float)garden::PARAMS[k].def; value[garden::VoiceKind] = 4; value[SeedParam] = 338; value[AutoParam] = 1; value[AlongParam] = i ? 1 : 0; value[MixedParam] = 15; }
+  explicit Kernel(bool i) : instrument(i) {
+    double v[garden::ParamCount]; for (int k = 0; k < garden::ParamCount; k++) v[k] = garden::PARAMS[k].def; garden::seedling(338, v);      // the climate of the first seed, as in the web version
+    for (int k = 0; k < garden::ParamCount; k++) value[k] = (float)v[k]; value[garden::VoiceKind] = 4; value[SeedParam] = 338; value[SyncParam] = i ? 0 : 1; value[AutoParam] = 1; value[AlongParam] = i ? 1 : 0; value[MixedParam] = 15;
+  }
   void prepare(double rate) {
     auto e = std::make_unique<garden::Engine>(rate, (int)value[SeedParam].load()); e->mode = instrument ? 0 : 2; seedNow = value[SeedParam]; for (int i = 0; i < garden::ParamCount; i++) e->p[i] = value[i];
     e->setPlaying(true); mixedNow = -1; for (int i = 0; i < nPlants; i++) plant(*e, plants[i]); engine = std::move(e);
@@ -54,6 +57,7 @@ struct Kernel {
   }
   // tempo 0: the host has none. beat < 0: the host stands still, and the garden keeps its own time.
   void process(const float* il, const float* ir, float* ol, float* orr, int n, double tempo, double beat) {
+    if (value[SyncParam] < 0.5f) { tempo = 0; beat = -1; }                              // the instrument keeps the tempo of its seed, unless it is asked to follow
     garden::Engine& e = *engine; for (int i = 0; i < garden::ParamCount; i++) e.p[i] = value[i].load(std::memory_order_relaxed); if (tempo > 0) e.p[garden::Tempo] = tempo < 20 ? 20 : tempo > 400 ? 400 : tempo;
     e.autoSeed = value[AutoParam] > 0.5f; e.along = value[AlongParam] > 0.5f; e.rests = !e.along; const float m = value[MixedParam]; if (m != mixedNow) { mixedNow = m; int k[13], c = 0; for (int i = 0; i < 13; i++) if ((int)m >> i & 1) k[c++] = i; e.players(k, c); }
     const float s = value[SeedParam]; if (s != seedNow) { seedNow = s; e.reseed((int)s ? (int)s : 427); }

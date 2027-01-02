@@ -66,6 +66,11 @@ final class PluginTests: XCTestCase {
         let x = try listen(u, seconds: 30), peak = x.map(abs).max()!; XCTAssertFalse(x.contains { !$0.isFinite }); XCTAssertGreaterThan(rms(x[(8 * 48000)...]), 0.01); XCTAssertLessThanOrEqual(peak, 1)
         let plants = (u.auAudioUnit.fullState?["botanical-garden"] as? [String: Any])?["plants"] as? [Any]; XCTAssertGreaterThan(plants?.count ?? 0, 1); print("GARDEN instrument: rms \(rms(x[(8 * 48000)...])), peak \(peak), \(plants?.count ?? 0) plants")
     }
+    /// Both start with the climate that belongs to seed 338, and only the instrument can leave the tempo of the host.
+    func testItStartsLikeTheWebVersion() throws {
+        for w in [what, instrument] { let u = try load(w); XCTAssertEqual(try value(u, "seed").value, 338); for (k, x) in ["tempo": 57, "root": 1, "mist": 0.54, "cycle": 0.31, "growth": 0.58, "nature": 0.58] as [String: Float] { XCTAssertEqual(try value(u, k).value, x, accuracy: 1e-4, k) } }
+        XCTAssertEqual(try value(try load(instrument), "sync").value, 0); XCTAssertNil(try load().auAudioUnit.parameterTree?.allParameters.first { $0.identifier == "sync" })
+    }
     func testInstrumentPlaysFromMIDI() throws {
         let u = try load(instrument); try value(u, "along").value = 0; try value(u, "auto").value = 0; try value(u, "voice").value = 0; try value(u, "autumn").value = 0
         let x = try listen(u, seconds: 10) { n in if n == 512 * 400 { let note: [UInt8] = [0x90, 62, 110]; u.auAudioUnit.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, 3, note) } }

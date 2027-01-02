@@ -8,6 +8,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: g++ -std=c++17 -O2 tests/play.cpp engine/Garden.cpp -o play && node tests/compare.js ./play
       - run: g++ -std=c++17 -O2 tests/host.cpp engine/Garden.cpp -o host && ./host
+      - run: g++ -std=c++17 -O2 -Itests/shim tests/kernel.cpp engine/Garden.cpp -o kernel && ./kernel
   interface:
     runs-on: ubuntu-latest
     steps:

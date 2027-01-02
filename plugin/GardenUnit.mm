@@ -41,6 +41,7 @@ static NSString *const GardenKey = @"botanical-garden";
     add(@(q.name), @(q.label), i, q.min, q.max, names ? kAudioUnitParameterUnit_Indexed : i == MistLast ? kAudioUnitParameterUnit_Boolean : i == Tempo ? kAudioUnitParameterUnit_BPM : kAudioUnitParameterUnit_Generic, names, _kernel->value[i]);
   }
   add(@"seed", @"Seed", SeedParam, 0, 9999, kAudioUnitParameterUnit_Generic, nil, 338); add(@"auto", @"Self-seeding", AutoParam, 0, 1, kAudioUnitParameterUnit_Boolean, nil, 1); add(@"along", _instrument ? @"Ensemble" : @"Ensemble joins", AlongParam, 0, 1, kAudioUnitParameterUnit_Boolean, nil, _instrument ? 1 : 0);
+  if (_instrument) add(@"sync", @"Host tempo", SyncParam, 0, 1, kAudioUnitParameterUnit_Boolean, nil, 0);
   _tree = [AUParameterTree createTreeWithChildren:all]; Kernel *k = _kernel.get();
   _tree.implementorValueObserver = ^(AUParameter *p, AUValue v) { if (p.address < TreeParamCount) k->value[p.address] = v; };
   _tree.implementorValueProvider = ^AUValue(AUParameter *p) { return p.address < TreeParamCount ? k->value[p.address].load() : 0; };
@@ -139,7 +140,7 @@ static NSString *const GardenKey = @"botanical-garden";
 - (void)removePlant:(NSInteger)i { Command c{ Command::Remove }; c.p.id = (int)i; _kernel->send(c); }
 - (void)clearPlants { _kernel->send(Command{ Command::Clear }); }
 - (void)plantSeed:(NSInteger)seed {
-  double v[ParamCount]; for (int i = 0; i < ParamCount; i++) v[i] = _kernel->value[i]; const double tempo = v[Tempo]; seedling((int)seed, v); v[Tempo] = tempo; if (v[VoiceKind] != 4 && !((int)_kernel->value[MixedParam].load() >> (int)v[VoiceKind] & 1)) v[VoiceKind] = 4;
+  double v[ParamCount]; for (int i = 0; i < ParamCount; i++) v[i] = _kernel->value[i]; seedling((int)seed, v); if (v[VoiceKind] != 4 && !((int)_kernel->value[MixedParam].load() >> (int)v[VoiceKind] & 1)) v[VoiceKind] = 4;
   for (int i = 0; i < ParamCount; i++) [_tree parameterWithAddress:i].value = (AUValue)v[i]; [_tree parameterWithAddress:SeedParam].value = seed; [self clearPlants];
 }
 
