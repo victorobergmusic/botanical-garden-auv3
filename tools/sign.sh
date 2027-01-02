@@ -1,35 +1,32 @@
 #!/bin/bash
-# Signs the built archive with Apple's cloud certificate, looks at the result, and sends it only if it is right.
-# $1 = team id. ASC_KEY_ID and ASC_ISSUER_ID are in the environment, the key is in build/key.p8.
-set -u; TEAM=$1; KEY="$PWD/build/key.p8"; AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-ID=com.victorobergmusic.botanicalgarden
-rights() { cat > build/$1.ent <<P
+# Signs the built archive with the certificate in build/own, checks the signature, and sends the app only if it holds.
+# $1 = team id. ASC_KEY_ID and ASC_ISSUER_ID are in the environment.
+set -u; TEAM=$1; ID=com.victorobergmusic.botanicalgarden; OWN="$PWD/build/own"; KC="$OWN/own.keychain-db"; WORD=$(cat "$OWN/word")
+fail() { echo "SIGNED failed: $1"; echo "SUMMARY not sent"; exit 1; }
+security create-keychain -p "$WORD" "$KC" && security set-keychain-settings -lut 3600 "$KC" && security unlock-keychain -p "$WORD" "$KC" || fail "keychain"
+security import "$OWN/own.p12" -k "$KC" -P "$WORD" -f pkcs12 -T /usr/bin/codesign > /dev/null || fail "import"
+curl -fsS -o "$OWN/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer && security import "$OWN/wwdr.cer" -k "$KC" > /dev/null 2>&1
+security set-key-partition-list -S apple-tool:,apple: -s -k "$WORD" "$KC" > /dev/null || fail "partition"
+security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+echo "SIGNED identities: $(security find-identity -v -p codesigning "$KC" | tail -1 | xargs)"
+
+seal() { # bundle, id, profile. The rule goes by team, since a name with an Ö in it trips Apple's tools
+  cp "$3" "$1/embedded.mobileprovision"
+  cat > build/rights.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>application-identifier</key><string>$TEAM.$2</string><key>com.apple.developer.team-identifier</key><string>$TEAM</string><key>get-task-allow</key><false/></dict></plist>
+<plist version="1.0"><dict><key>application-identifier</key><string>$TEAM.$2</string><key>com.apple.developer.team-identifier</key><string>$TEAM</string><key>beta-reports-active</key><true/><key>get-task-allow</key><false/></dict></plist>
 P
+  codesign -f -s "$(cat "$OWN/sha1")" --keychain "$KC" --timestamp=none --generate-entitlement-der --entitlements build/rights.plist \
+    -r "=designated => identifier \"$2\" and anchor apple generic and certificate leaf[subject.OU] = \"$TEAM\"" "$1" || fail "codesign $2"
 }
-look() { # is this bundle signed for the App Store?
-  local n=$(basename "$1") d; d=$(codesign -dvv "$1" 2>&1); codesign -d --entitlements - --xml "$1" > build/is.ent 2>/dev/null
-  echo "SIGNED $n: $(echo "$d" | grep -m1 Authority | sed 's/:.*//; s/.*=//') | $(echo "$d" | grep -c '^Authority') in the chain | rights: $(plutil -convert json -o - build/is.ent 2>/dev/null | python3 -c 'import json,sys; print(sorted(json.load(sys.stdin)))' 2>/dev/null) | profile: $(ls "$1" | grep -c embedded.mobileprovision)"
-  echo "SIGNED   rule: $(codesign -d -r- "$1" 2>/dev/null | sed -E 's/(subject.CN\] = )"[^"]*"/\1(name)/')"
-  codesign --verify --strict --verbose=2 "$1" 2>&1 | sed 's/^/SIGNED   /' | tail -3
-  echo "$d" | grep -q "^Authority=.*Distribution" && codesign --verify --strict "$1" 2>/dev/null && grep -q "application-identifier" build/is.ent
+look() {
+  local d; d=$(codesign -dvv "$1" 2>&1); echo "SIGNED $(basename "$1"): $(echo "$d" | grep -m1 '^Authority' | sed 's/:.*//; s/.*=//'), $(echo "$d" | grep -c '^Authority') in the chain"
+  codesign --verify --strict --verbose=2 "$1" 2>&1 | sed 's/^/SIGNED   /' | tail -2; echo "$d" | grep -q "^Authority=.*Distribution" && codesign --verify --strict "$1" 2>/dev/null || fail "check $(basename "$1")"
 }
-# Apple's cloud signing writes a name with letters such as Ö in two different ways, and then refuses it. This rule goes by team instead.
-rule() { echo "=designated => identifier \"$1\" and anchor apple generic and certificate leaf[subject.OU] = \"$TEAM\""; }
-for way in prepared; do
-  rm -rf build/$way.xcarchive build/out-$way; cp -R build/garden.xcarchive build/$way.xcarchive; A=build/$way.xcarchive/Products/Applications/BotanicalGarden.app
-  if [ $way = prepared ]; then                                     # a provisional signature that says who it belongs to, for the export to replace
-    rights plugin $ID.plugin; rights app $ID; codesign -f -s - -r "$(rule $ID.plugin)" --entitlements build/plugin.ent --generate-entitlement-der "$A/PlugIns/GardenPlugin.appex" && codesign -f -s - -r "$(rule $ID)" --entitlements build/app.ent --generate-entitlement-der "$A" || exit 1
-    plutil -replace ApplicationProperties.Team -string "$TEAM" build/$way.xcarchive/Info.plist; plutil -replace ApplicationProperties.SigningIdentity -string "Apple Distribution" build/$way.xcarchive/Info.plist
-  fi
-  xcodebuild -exportArchive -archivePath build/$way.xcarchive -exportOptionsPlist build/export.plist -exportPath build/out-$way "${AUTH[@]}" 2>&1 | grep -E "rror:|EXPORT"; [ -f build/out-$way/*.ipa ] || { echo "SIGNED $way: no file"; continue; }
-  rm -rf build/open; mkdir build/open; unzip -q build/out-$way/*.ipa -d build/open; P=build/open/Payload/BotanicalGarden.app; echo "SIGNED way: $way"
-  look "$P/PlugIns/GardenPlugin.appex"; a=$?; look "$P"; b=$?
-  if [ $a = 0 ] && [ $b = 0 ]; then
-    mkdir -p build/private_keys; cp "$KEY" "build/private_keys/AuthKey_$ASC_KEY_ID.p8"; export API_PRIVATE_KEYS_DIR="$PWD/build/private_keys"
-    xcrun altool --upload-app -f build/out-$way/*.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > build/upload.log 2>&1; r=$?; rm -rf build/private_keys; grep -vE "^\s*$" build/upload.log | tail -25 | sed 's/^/UPLOAD /'
-    if [ $r = 0 ] && grep -qi "no errors\|UPLOAD SUCCEEDED" build/upload.log; then echo "SUMMARY sent"; exit 0; fi
-  fi
-done
-echo "SUMMARY not sent"; exit 1
+rm -rf build/send; mkdir -p build/send/Payload; cp -R build/garden.xcarchive/Products/Applications/BotanicalGarden.app build/send/Payload/; A=build/send/Payload/BotanicalGarden.app
+echo "SIGNED other code inside: $(find "$A" \( -name '*.dylib' -o -name '*.framework' \) | wc -l | xargs)"
+seal "$A/PlugIns/GardenPlugin.appex" $ID.plugin "$OWN/plugin.mobileprovision"; seal "$A" $ID "$OWN/app.mobileprovision"; look "$A/PlugIns/GardenPlugin.appex"; look "$A"
+(cd build/send && zip -qry garden.ipa Payload) || fail "zip"
+export API_PRIVATE_KEYS_DIR="$OWN/private_keys"; xcrun altool --upload-app -f build/send/garden.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > build/upload.log 2>&1; r=$?
+grep -vE "^\s*$" build/upload.log | tail -25 | sed 's/^/UPLOAD /'; [ $r = 0 ] && grep -qiE "no errors|UPLOAD SUCCEEDED" build/upload.log || fail "upload"
+echo "SUMMARY sent"

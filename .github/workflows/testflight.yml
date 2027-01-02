@@ -19,11 +19,18 @@ jobs:
         id: apple
         if: env.HAS_KEY == 'true'
         env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}", ASC_KEY: "${{ secrets.ASC_KEY }}" }
-        run: python3 -m venv build/py && build/py/bin/pip -q install cryptography && build/py/bin/python tools/appstore.py
+        run: python3 -m venv build/py && build/py/bin/pip -q install cryptography && build/py/bin/python tools/appstore.py ask
+      - name: Make a certificate for this build
+        if: steps.apple.outputs.app == 'yes'
+        env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}", ASC_KEY: "${{ secrets.ASC_KEY }}" }
+        run: build/py/bin/python tools/appstore.py make
       - name: Sign and send to TestFlight
         if: steps.apple.outputs.app == 'yes'
         env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}" }
-        run: |
-          bash tools/sign.sh "${{ steps.apple.outputs.team }}"
+        run: bash tools/sign.sh "${{ steps.apple.outputs.team }}"
+      - name: Remove the certificate
+        if: always() && steps.apple.outputs.app == 'yes'
+        env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}", ASC_KEY: "${{ secrets.ASC_KEY }}" }
+        run: build/py/bin/python tools/appstore.py clean
       - if: always()
-        run: rm -rf build/key.p8 build/private_keys; echo "SUMMARY key:$HAS_KEY app:${{ steps.apple.outputs.app }} build:${{ github.run_number }}"
+        run: security delete-keychain build/own/own.keychain-db 2>/dev/null; rm -rf build/own; echo "SUMMARY key:$HAS_KEY app:${{ steps.apple.outputs.app }} build:${{ github.run_number }}"
