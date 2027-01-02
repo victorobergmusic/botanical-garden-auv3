@@ -123,3 +123,5 @@ dialog dl{display:grid;grid-template-columns:132px 1fr;gap:8px 14px;margin:14px 
 @media(max-width:1280px){.alone #s-trans span{display:none}.alone .sl.mini#s-trans{grid-template-columns:0 64px 44px}}
 @media(max-height:460px){.r1{height:40px}.r1 .b{height:32px}#macros{height:calc(56px + var(--sb));grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding-top:2px;padding-bottom:calc(2px + var(--sb))}#macros .sl{height:44px}#main{bottom:calc(56px + var(--sb))}}
 @media(max-height:460px) and (max-width:700px){#insp{height:auto;top:0;bottom:0;left:auto;width:292px;border-left:1px solid var(--ink);border-top:0}#toast{bottom:calc(70px + var(--sb))}#macros .sl span{font-size:12px}#macros .sl output{font-size:13px}}
+
+#sync{margin-top:16px}
