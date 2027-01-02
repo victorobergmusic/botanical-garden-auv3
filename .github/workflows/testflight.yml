@@ -33,4 +33,4 @@ jobs:
         env: { ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}", ASC_ISSUER_ID: "${{ secrets.ASC_ISSUER_ID }}", ASC_KEY: "${{ secrets.ASC_KEY }}" }
         run: build/py/bin/python tools/appstore.py clean
       - if: always()
-        run: security delete-keychain build/own/own.keychain-db 2>/dev/null; rm -rf build/own; echo "SUMMARY key:$HAS_KEY app:${{ steps.apple.outputs.app }} build:${{ github.run_number }}"
+        run: security delete-keychain "$PWD/build/own/own.keychain-db" 2>/dev/null || true; rm -rf build/own; echo "SUMMARY key:$HAS_KEY app:${{ steps.apple.outputs.app }} build:${{ github.run_number }}"
